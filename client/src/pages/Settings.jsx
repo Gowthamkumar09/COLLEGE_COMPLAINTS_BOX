@@ -48,6 +48,8 @@ export default function Settings() {
       setPhone(user.phone || '');
       setDepartmentId(user.department_id || '');
       setYear(user.year || '1');
+      setNotifEmail(user.notif_email !== 0);
+      setNotifStatus(user.notif_status !== 0);
     }
     loadDepartments();
   }, [user]);
@@ -112,6 +114,23 @@ export default function Settings() {
       setConfirmPassword('');
     } catch (err) {
       setErrorMsg(err.message || 'Failed to update password.');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handlePreferencesSubmit = async () => {
+    setLoading(true);
+    setSuccessMsg('');
+    setErrorMsg('');
+    try {
+      await updateProfile({
+        notif_email: notifEmail,
+        notif_status: notifStatus
+      });
+      setSuccessMsg('Notification preferences saved successfully!');
+    } catch (err) {
+      setErrorMsg(err.message || 'Failed to save preferences.');
     } finally {
       setLoading(false);
     }
@@ -432,6 +451,12 @@ export default function Settings() {
                 onChange={(e) => setNotifStatus(e.target.checked)}
                 style={{ width: '20px', height: '20px', cursor: 'pointer' }}
               />
+            </div>
+
+            <div style={{ marginTop: '0.5rem', display: 'flex', justifyContent: 'flex-end' }}>
+              <button type="button" onClick={handlePreferencesSubmit} className="btn btn-primary" disabled={loading}>
+                <Save size={16} /> Save Preferences
+              </button>
             </div>
           </div>
         </div>

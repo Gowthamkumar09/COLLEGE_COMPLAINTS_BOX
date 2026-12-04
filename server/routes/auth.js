@@ -60,7 +60,8 @@ router.post('/register', async (req, res) => {
     );
 
     const newUser = await get(
-      `SELECT u.id, u.name, u.student_id, u.email, u.password_hash, u.role, u.department_id, d.name as department_name, u.year, u.phone 
+      `SELECT u.id, u.name, u.student_id, u.email, u.password_hash, u.role, u.department_id, d.name as department_name, u.year, u.phone,
+              COALESCE(u.notif_email, 1) as notif_email, COALESCE(u.notif_status, 1) as notif_status
        FROM users u LEFT JOIN departments d ON u.department_id = d.id WHERE u.id = ?`,
       [result.lastID]
     );
@@ -94,10 +95,12 @@ router.post('/register', async (req, res) => {
       { expiresIn: '24h' }
     );
 
+    const { password_hash: _removedHash, ...safeUser } = newUser;
+
     res.status(201).json({
       message: 'Student registered successfully',
       token,
-      user: newUser
+      user: safeUser
     });
   } catch (err) {
     console.error('Registration error:', err);
@@ -179,7 +182,9 @@ router.post('/login', async (req, res) => {
       department_id: user.department_id,
       department_name,
       year: user.year,
-      phone: user.phone
+      phone: user.phone,
+      notif_email: user.notif_email !== undefined && user.notif_email !== null ? user.notif_email : 1,
+      notif_status: user.notif_status !== undefined && user.notif_status !== null ? user.notif_status : 1
     };
 
     const token = jwt.sign(
@@ -216,7 +221,8 @@ router.post('/login', async (req, res) => {
 router.get('/me', authenticateToken, async (req, res) => {
   try {
     const user = await get(
-      `SELECT u.id, u.name, u.student_id, u.email, u.role, u.department_id, d.name as department_name, u.year, u.phone 
+      `SELECT u.id, u.name, u.student_id, u.email, u.role, u.department_id, d.name as department_name, u.year, u.phone,
+              COALESCE(u.notif_email, 1) as notif_email, COALESCE(u.notif_status, 1) as notif_status
        FROM users u LEFT JOIN departments d ON u.department_id = d.id WHERE u.id = ?`,
       [req.user.id]
     );
@@ -258,7 +264,7 @@ router.get('/login-history', authenticateToken, async (req, res) => {
 router.put('/profile', authenticateToken, async (req, res) => {
   try {
     const userId = req.user.id;
-    const { name, email, phone, department_id, year, password, currentPassword } = req.body;
+    const { name, email, phone, department_id, year, password, currentPassword, notif_email, notif_status } = req.body;
 
     const user = await get(`SELECT * FROM users WHERE id = ?`, [userId]);
     if (!user) {
@@ -282,11 +288,12 @@ router.put('/profile', authenticateToken, async (req, res) => {
       if (cleanNewPass.length < 6) {
         return res.status(400).json({ error: 'New password must be at least 6 characters long.' });
       }
-      if (currentPassword) {
-        const isMatch = await bcrypt.compare(String(currentPassword).trim(), user.password_hash);
-        if (!isMatch) {
-          return res.status(400).json({ error: 'Current password is incorrect.' });
-        }
+      if (!currentPassword) {
+        return res.status(400).json({ error: 'Current password is required.' });
+      }
+      const isMatch = await bcrypt.compare(String(currentPassword).trim(), user.password_hash);
+      if (!isMatch) {
+        return res.status(400).json({ error: 'Current password is incorrect.' });
       }
       password_hash = await bcrypt.hash(cleanNewPass, 10);
     }
@@ -296,10 +303,12 @@ router.put('/profile', authenticateToken, async (req, res) => {
     const updatedPhone = phone !== undefined ? (phone ? String(phone).trim() : null) : user.phone;
     const updatedDept = department_id !== undefined ? department_id : user.department_id;
     const updatedYear = year !== undefined ? year : user.year;
+    const updatedNotifEmail = notif_email !== undefined ? (notif_email ? 1 : 0) : (user.notif_email !== undefined && user.notif_email !== null ? user.notif_email : 1);
+    const updatedNotifStatus = notif_status !== undefined ? (notif_status ? 1 : 0) : (user.notif_status !== undefined && user.notif_status !== null ? user.notif_status : 1);
 
     await run(
-      `UPDATE users SET name = ?, email = ?, phone = ?, department_id = ?, year = ?, password_hash = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?`,
-      [updatedName, updatedEmail, updatedPhone, updatedDept, updatedYear, password_hash, userId]
+      `UPDATE users SET name = ?, email = ?, phone = ?, department_id = ?, year = ?, password_hash = ?, notif_email = ?, notif_status = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?`,
+      [updatedName, updatedEmail, updatedPhone, updatedDept, updatedYear, password_hash, updatedNotifEmail, updatedNotifStatus, userId]
     );
 
     // Record permanent profile change history
@@ -318,7 +327,8 @@ router.put('/profile', authenticateToken, async (req, res) => {
     }
 
     const updatedUser = await get(
-      `SELECT u.id, u.name, u.student_id, u.email, u.role, u.department_id, d.name as department_name, u.year, u.phone 
+      `SELECT u.id, u.name, u.student_id, u.email, u.role, u.department_id, d.name as department_name, u.year, u.phone,
+              COALESCE(u.notif_email, 1) as notif_email, COALESCE(u.notif_status, 1) as notif_status
        FROM users u LEFT JOIN departments d ON u.department_id = d.id WHERE u.id = ?`,
       [userId]
     );

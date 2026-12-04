@@ -4,6 +4,7 @@ import { api } from '../services/api';
 import StatusBadge from '../components/StatusBadge';
 import PriorityBadge from '../components/PriorityBadge';
 import { Search, Filter, RefreshCw, Eye } from 'lucide-react';
+import { COMPLAINT_CATEGORIES } from '../constants/categories';
 
 export default function AdminComplaints() {
   const [searchParams, setSearchParams] = useSearchParams();
@@ -107,6 +108,16 @@ export default function AdminComplaints() {
             <option value="Medium">Medium</option>
             <option value="High">High</option>
             <option value="Critical">Critical</option>
+          </select>
+        </div>
+
+        {/* Category */}
+        <div className="filter-group">
+          <select className="form-control" value={category} onChange={(e) => setCategory(e.target.value)}>
+            <option value="All">All Categories</option>
+            {COMPLAINT_CATEGORIES.map((cat) => (
+              <option key={cat} value={cat}>{cat}</option>
+            ))}
           </select>
         </div>
 

@@ -24,9 +24,26 @@ const storage = multer.diskStorage({
   }
 });
 
+const ALLOWED_MIME_TYPES = new Set([
+  'image/jpeg',
+  'image/jpg',
+  'image/png',
+  'image/webp',
+  'application/pdf'
+]);
+
 const upload = multer({
   storage,
-  limits: { fileSize: 10 * 1024 * 1024 } // 10MB limit
+  limits: { fileSize: 10 * 1024 * 1024 }, // 10MB limit
+  fileFilter: (req, file, cb) => {
+    if (ALLOWED_MIME_TYPES.has(file.mimetype)) {
+      cb(null, true);
+    } else {
+      const err = new Error('Only JPG, PNG, WEBP, and PDF files are allowed.');
+      err.statusCode = 400;
+      cb(err);
+    }
+  }
 });
 
 // Helper to generate unique complaint ID: CMP-2026-XXXX

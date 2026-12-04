@@ -21,6 +21,7 @@ import {
   Save,
   X
 } from 'lucide-react';
+import { COMPLAINT_CATEGORIES } from '../constants/categories';
 
 export default function ComplaintDetail() {
   const { id } = useParams();
@@ -195,15 +196,12 @@ export default function ComplaintDetail() {
                   onChange={(e) => setEditCategory(e.target.value)}
                   required
                 >
-                  <option value="Infrastructure">Infrastructure & Building</option>
-                  <option value="IT & Network">IT & Wi-Fi Network</option>
-                  <option value="Electrical">Electrical & Power</option>
-                  <option value="Plumbing">Plumbing & Water</option>
-                  <option value="Cleanliness">Cleanliness & Sanitization</option>
-                  <option value="Hostel & Mess">Hostel & Mess Amenities</option>
-                  <option value="Academic">Academic & Library</option>
-                  <option value="Security">Security & Safety</option>
-                  <option value="Other">Other Issues</option>
+                  {editCategory && !COMPLAINT_CATEGORIES.includes(editCategory) && (
+                    <option value={editCategory}>{editCategory}</option>
+                  )}
+                  {COMPLAINT_CATEGORIES.map((cat) => (
+                    <option key={cat} value={cat}>{cat}</option>
+                  ))}
                 </select>
               </div>
 

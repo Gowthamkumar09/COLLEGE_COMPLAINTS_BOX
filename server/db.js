@@ -48,10 +48,16 @@ async function initDB() {
       department_id INTEGER,
       year INTEGER,
       phone TEXT,
+      notif_email INTEGER DEFAULT 1,
+      notif_status INTEGER DEFAULT 1,
       created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
       updated_at DATETIME DEFAULT CURRENT_TIMESTAMP
     )
   `);
+
+  // Ensure notification preference columns exist on legacy SQLite databases
+  await run(`ALTER TABLE users ADD COLUMN notif_email INTEGER DEFAULT 1`).catch(() => {});
+  await run(`ALTER TABLE users ADD COLUMN notif_status INTEGER DEFAULT 1`).catch(() => {});
 
   // Departments Table
   await run(`

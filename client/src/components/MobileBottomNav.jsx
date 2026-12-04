@@ -6,7 +6,6 @@ import {
   FileText, 
   Plus, 
   User, 
-  BarChart3,
   Clock,
   ShieldCheck
 } from 'lucide-react';
@@ -79,14 +78,6 @@ export default function MobileBottomNav() {
           >
             <FileText size={20} />
             <span>Tickets</span>
-          </NavLink>
-
-          <NavLink 
-            to="/admin/statistics" 
-            className={({ isActive }) => `mobile-nav-item ${isActive ? 'active' : ''}`}
-          >
-            <BarChart3 size={20} />
-            <span>Stats</span>
           </NavLink>
 
           <NavLink 

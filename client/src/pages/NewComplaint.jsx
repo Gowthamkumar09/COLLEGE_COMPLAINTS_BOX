@@ -2,22 +2,7 @@ import React, { useState } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
 import { api } from '../services/api';
 import { Send, Upload, File, X, AlertCircle } from 'lucide-react';
-
-const CATEGORIES = [
-  'Classroom',
-  'Laboratory',
-  'Hostel',
-  'Wi-Fi / Internet',
-  'Infrastructure',
-  'Transportation',
-  'Cleanliness',
-  'Electrical',
-  'Water Supply',
-  'Library',
-  'Canteen',
-  'Security',
-  'Other'
-];
+import { COMPLAINT_CATEGORIES } from '../constants/categories';
 
 export default function NewComplaint() {
   const [formData, setFormData] = useState({
@@ -134,7 +119,7 @@ export default function NewComplaint() {
                 onChange={handleChange}
                 required
               >
-                {CATEGORIES.map((cat) => (
+                {COMPLAINT_CATEGORIES.map((cat) => (
                   <option key={cat} value={cat}>
                     {cat}
                   </option>

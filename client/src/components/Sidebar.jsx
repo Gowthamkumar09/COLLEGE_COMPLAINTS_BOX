@@ -9,7 +9,6 @@ import {
   User, 
   Building2, 
   Users, 
-  BarChart3, 
   ShieldAlert,
   Clock,
   Settings,
@@ -89,9 +88,6 @@ export default function Sidebar({ isOpen, onClose }) {
             </NavLink>
             <NavLink to="/admin/staff" style={linkStyle} onClick={onClose}>
               <Users size={18} /> Staff Directory
-            </NavLink>
-            <NavLink to="/admin/statistics" style={linkStyle} onClick={onClose}>
-              <BarChart3 size={18} /> Analytics & Stats
             </NavLink>
             <NavLink to="/admin/login-history" style={linkStyle} onClick={onClose}>
               <Clock size={18} /> Login Audit Logs

@@ -4,6 +4,7 @@ import { api } from '../services/api';
 import StatusBadge from '../components/StatusBadge';
 import PriorityBadge from '../components/PriorityBadge';
 import { Search, PlusCircle, Filter, Edit, Eye, Save, X, Paperclip } from 'lucide-react';
+import { COMPLAINT_CATEGORIES } from '../constants/categories';
 
 export default function StudentComplaints() {
   const [complaints, setComplaints] = useState([]);
@@ -270,18 +271,15 @@ export default function StudentComplaints() {
                   <select
                     className="form-control"
                     value={editCategory}
-                    onChange={(e) => setCategoryFilter(e.target.value)}
+                    onChange={(e) => setEditCategory(e.target.value)}
                     required
                   >
-                    <option value="IT & Network">IT & Network</option>
-                    <option value="Electrical & Lighting">Electrical & Lighting</option>
-                    <option value="Maintenance & Repair">Maintenance & Repair</option>
-                    <option value="Hostel & Mess">Hostel & Mess</option>
-                    <option value="Cleanliness & Hygiene">Cleanliness & Hygiene</option>
-                    <option value="Transport & Parking">Transport & Parking</option>
-                    <option value="Security & Safety">Security & Safety</option>
-                    <option value="Academic & Admin">Academic & Admin</option>
-                    <option value="Other Campus Issue">Other Campus Issue</option>
+                    {editCategory && !COMPLAINT_CATEGORIES.includes(editCategory) && (
+                      <option value={editCategory}>{editCategory}</option>
+                    )}
+                    {COMPLAINT_CATEGORIES.map((cat) => (
+                      <option key={cat} value={cat}>{cat}</option>
+                    ))}
                   </select>
                 </div>
 
