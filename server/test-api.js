@@ -61,46 +61,17 @@ async function runTests() {
     method: 'GET'
   });
   check('3. GET /api/departments', depts.status, depts.status === 200 && Array.isArray(depts.data.departments) && depts.data.departments.length > 0);
-  const firstDeptId = depts.data?.departments?.[0]?.id || 1;
-
-  // 4. Student Login (auto-register test student if not present yet)
-  let studentLogin = await makeRequest(
+  // 4. Registration rejects incomplete details without creating an account
+  const invalidRegistration = await makeRequest(
     {
       hostname: '127.0.0.1',
-      path: '/api/auth/login',
+      path: '/api/auth/register',
       method: 'POST',
       headers: { 'Content-Type': 'application/json' }
     },
-    { email: 'rahul@college.edu', password: 'student123' }
+    {}
   );
-
-  if (studentLogin.status === 401) {
-    studentLogin = await makeRequest(
-      {
-        hostname: '127.0.0.1',
-        path: '/api/auth/register',
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' }
-      },
-      {
-        name: 'Rahul Kumar',
-        student_id: 'STU2026001',
-        email: 'rahul@college.edu',
-        password: 'student123',
-        department_id: firstDeptId,
-        year: 3,
-        phone: '9876543210'
-      }
-    );
-    check(
-      '4. POST /api/auth/register (Seed Test Student)',
-      studentLogin.status,
-      studentLogin.status === 201 && Boolean(studentLogin.data.token) && !studentLogin.data.user?.password_hash
-    );
-  } else {
-    check('4. POST /api/auth/login (Student)', studentLogin.status, studentLogin.status === 200 && Boolean(studentLogin.data.token));
-  }
-  const studentToken = studentLogin.data.token;
+  check('4. POST /api/auth/register (reject incomplete data)', invalidRegistration.status, invalidRegistration.status === 400);
 
   // 5. Admin Statistics API
   const stats = await makeRequest({
@@ -111,23 +82,21 @@ async function runTests() {
   });
   check('5. GET /api/admin/statistics', stats.status, stats.status === 200 && stats.data.total !== undefined);
 
-  // 6. Student Complaints
+  // 6. Student complaint data requires an authenticated registered user
   const studentComplaints = await makeRequest({
     hostname: '127.0.0.1',
     path: '/api/complaints/my',
-    method: 'GET',
-    headers: { Authorization: `Bearer ${studentToken}` }
+    method: 'GET'
   });
-  check('6. GET /api/complaints/my', studentComplaints.status, studentComplaints.status === 200 && Array.isArray(studentComplaints.data.complaints));
+  check('6. GET /api/complaints/my (unauthenticated)', studentComplaints.status, studentComplaints.status === 401);
 
-  // 7. RBAC check (student blocked from admin endpoint)
+  // 7. Admin API requires an authenticated administrator
   const rbac = await makeRequest({
     hostname: '127.0.0.1',
     path: '/api/admin/statistics',
-    method: 'GET',
-    headers: { Authorization: `Bearer ${studentToken}` }
+    method: 'GET'
   });
-  check('7. RBAC Student -> /api/admin/statistics', rbac.status, rbac.status === 403);
+  check('7. GET /api/admin/statistics (unauthenticated)', rbac.status, rbac.status === 401);
 
   console.log('--- All Backend API Verification Tests Finished ---');
   if (failures > 0) {

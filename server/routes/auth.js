@@ -82,11 +82,19 @@ router.post('/register', async (req, res) => {
       [newUser.id, newUser.name, newUser.email, ip_address, user_agent]
     );
 
-    // Save to Neon Cloud Database (NEON_DATABASE_URL) in real-time
+    // Registration succeeds only if the student is saved in Neon as well.
     try {
       await saveRegistrationToNeon(newUser, ip_address, user_agent);
     } catch (neonErr) {
-      console.error('⚠️ [Neon Cloud DB] Real-time registration save warning:', neonErr.message);
+      await run(`DELETE FROM login_logs WHERE user_id = ?`, [newUser.id]);
+      await run(`DELETE FROM registration_logs WHERE user_id = ?`, [newUser.id]);
+      await run(`DELETE FROM users WHERE id = ?`, [newUser.id]);
+      console.error('Registration rolled back because Neon persistence failed:', neonErr.message);
+      return res.status(neonErr.code === 'USER_ALREADY_EXISTS' ? 409 : 503).json({
+        error: neonErr.code === 'USER_ALREADY_EXISTS'
+          ? 'Email or Student ID is already registered.'
+          : 'Registration could not be completed because the cloud database is unavailable. Please try again.'
+      });
     }
 
     const token = jwt.sign(
@@ -125,37 +133,6 @@ router.post('/login', async (req, res) => {
       `SELECT * FROM users WHERE LOWER(email) = ?`,
       [identifier]
     );
-
-    // Fallback: If local SQLite database was reset or missing user, check Neon Cloud DB
-    if (!user) {
-      const { getUserFromNeonByEmail } = require('../neon-helper');
-      const neonUser = await getUserFromNeonByEmail(identifier);
-      if (neonUser && neonUser.password_hash) {
-        const isMatch = await bcrypt.compare(cleanPassword, neonUser.password_hash);
-        if (isMatch) {
-          // Restore user into local SQLite database so local cache is updated
-          try {
-            const insertRes = await run(
-              `INSERT INTO users (name, student_id, email, password_hash, role, department_id, year, phone)
-               VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
-              [
-                neonUser.name,
-                neonUser.student_id || null,
-                neonUser.email,
-                neonUser.password_hash,
-                neonUser.role || 'student',
-                neonUser.department_id || null,
-                neonUser.year || null,
-                neonUser.phone || null
-              ]
-            );
-            user = await get(`SELECT * FROM users WHERE id = ?`, [insertRes.lastID]);
-          } catch (insertErr) {
-            user = neonUser;
-          }
-        }
-      }
-    }
 
     if (!user) {
       return res.status(401).json({ error: 'Invalid credentials.' });

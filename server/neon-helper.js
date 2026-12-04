@@ -94,32 +94,35 @@ async function initNeonTables(client) {
  * Real-time helper: Save new registration record directly to Neon DB
  */
 async function saveRegistrationToNeon(newUser, ipAddress = '', userAgent = '') {
-  const url = process.env.NEON_DATABASE_URL || process.env.DATABASE_URL;
-  if (!url) {
-    console.warn('⚠️ [Neon Cloud DB] NEON_DATABASE_URL is not set. Skipping real-time cloud save.');
-    return;
+  const client = getNeonClient();
+  if (!client) {
+    throw new Error('NEON_DATABASE_URL (or DATABASE_URL) is not configured.');
   }
 
-  const client = getNeonClient();
-  if (!client) return;
-
+  let connected = false;
   try {
     await client.connect();
+    connected = true;
     await initNeonTables(client);
+    await client.query('BEGIN');
 
-    // Insert or update user record in Neon PostgreSQL using ON CONFLICT (email) without forcing ID primary key collisions
-    await client.query(
+    const existing = await client.query(
+      `SELECT id FROM users
+       WHERE LOWER(email) = LOWER($1)
+          OR ($2 IS NOT NULL AND LOWER(student_id) = LOWER($2))
+       LIMIT 1`,
+      [newUser.email, newUser.student_id || null]
+    );
+    if (existing.rowCount) {
+      const error = new Error('Email or student ID is already registered in Neon.');
+      error.code = 'USER_ALREADY_EXISTS';
+      throw error;
+    }
+
+    const insertedUser = await client.query(
       `INSERT INTO users (name, student_id, email, password_hash, role, department_id, year, phone)
        VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
-       ON CONFLICT (email) DO UPDATE SET
-         name = EXCLUDED.name,
-         student_id = EXCLUDED.student_id,
-         password_hash = COALESCE(EXCLUDED.password_hash, users.password_hash),
-         role = EXCLUDED.role,
-         department_id = EXCLUDED.department_id,
-         year = EXCLUDED.year,
-         phone = EXCLUDED.phone,
-         updated_at = CURRENT_TIMESTAMP`,
+       RETURNING id`,
       [
         newUser.name,
         newUser.student_id || null,
@@ -137,7 +140,7 @@ async function saveRegistrationToNeon(newUser, ipAddress = '', userAgent = '') {
       `INSERT INTO registration_logs (user_id, user_name, student_id, email, role, department_name, year, phone, ip_address, user_agent)
        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)`,
       [
-        newUser.id,
+        insertedUser.rows[0].id,
         newUser.name,
         newUser.student_id || null,
         newUser.email,
@@ -150,9 +153,12 @@ async function saveRegistrationToNeon(newUser, ipAddress = '', userAgent = '') {
       ]
     );
 
-    console.log(`⚡ [Neon Cloud DB] Successfully recorded registration for user #${newUser.id} (${newUser.email})`);
+    await client.query('COMMIT');
+    console.log(`⚡ [Neon Cloud DB] Successfully recorded registration for ${newUser.email}`);
+    return insertedUser.rows[0].id;
   } catch (err) {
-    console.error('⚠️ [Neon Cloud DB] Failed to save real-time registration:', err.message);
+    if (connected) await client.query('ROLLBACK').catch(() => {});
+    throw err;
   } finally {
     await client.end().catch(() => {});
   }
@@ -172,11 +178,19 @@ async function saveLoginToNeon(user, ipAddress = '', userAgent = '') {
     await client.connect();
     await initNeonTables(client);
 
+    const cloudUser = await client.query(
+      `SELECT id FROM users WHERE LOWER(email) = LOWER($1)`,
+      [user.email]
+    );
+    if (!cloudUser.rowCount) {
+      throw new Error('Registered user is missing from Neon.');
+    }
+
     await client.query(
       `INSERT INTO login_logs (user_id, user_name, email, role, ip_address, user_agent)
        VALUES ($1, $2, $3, $4, $5, $6)`,
       [
-        user.id,
+        cloudUser.rows[0].id,
         user.name,
         user.email,
         user.role || 'student',
@@ -185,36 +199,9 @@ async function saveLoginToNeon(user, ipAddress = '', userAgent = '') {
       ]
     );
 
-    console.log(`⚡ [Neon Cloud DB] Successfully recorded login audit for user #${user.id}`);
+    console.log(`⚡ [Neon Cloud DB] Successfully recorded login audit for ${user.email}`);
   } catch (err) {
     console.error('⚠️ [Neon Cloud DB] Failed to save real-time login audit:', err.message);
-  } finally {
-    await client.end().catch(() => {});
-  }
-}
-
-/**
- * Fetch a single user by email directly from Neon DB (for auth fallback when SQLite database is reset/empty)
- */
-async function getUserFromNeonByEmail(email) {
-  const url = process.env.NEON_DATABASE_URL || process.env.DATABASE_URL;
-  if (!url) return null;
-
-  const client = getNeonClient();
-  if (!client) return null;
-
-  try {
-    await client.connect();
-    await initNeonTables(client);
-    const res = await client.query(
-      `SELECT id, name, student_id, email, password_hash, role, department_id, year, phone, created_at, updated_at
-       FROM users WHERE LOWER(email) = LOWER($1)`,
-      [String(email).trim()]
-    );
-    return res.rows[0] || null;
-  } catch (err) {
-    console.error('⚠️ [Neon Cloud DB] Failed to fetch user by email:', err.message);
-    return null;
   } finally {
     await client.end().catch(() => {});
   }
@@ -224,6 +211,5 @@ module.exports = {
   getNeonClient,
   initNeonTables,
   saveRegistrationToNeon,
-  saveLoginToNeon,
-  getUserFromNeonByEmail
+  saveLoginToNeon
 };

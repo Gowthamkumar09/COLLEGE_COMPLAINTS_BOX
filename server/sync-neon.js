@@ -75,33 +75,6 @@ async function syncToNeon() {
       );
     }
 
-    // Restore any users from Neon DB into local SQLite if missing
-    try {
-      const cloudUsersRes = await client.query(`SELECT * FROM users;`);
-      for (const cu of cloudUsersRes.rows) {
-        if (!cu.email) continue;
-        const localUser = await get(`SELECT id FROM users WHERE LOWER(email) = LOWER(?)`, [cu.email]);
-        if (!localUser && cu.password_hash) {
-          await run(
-            `INSERT INTO users (name, student_id, email, password_hash, role, department_id, year, phone)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
-            [
-              cu.name,
-              cu.student_id || null,
-              cu.email,
-              cu.password_hash,
-              cu.role || 'student',
-              cu.department_id || null,
-              cu.year || null,
-              cu.phone || null
-            ]
-          ).catch(() => {});
-        }
-      }
-    } catch (e) {
-      console.warn('Notice: Could not restore cloud users to local cache:', e.message);
-    }
-
     // 2. Departments (`departments`)
     await client.query(`
       CREATE TABLE IF NOT EXISTS departments (
