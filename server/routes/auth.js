@@ -82,19 +82,17 @@ router.post('/register', async (req, res) => {
       [newUser.id, newUser.name, newUser.email, ip_address, user_agent]
     );
 
-    // Registration succeeds only if the student is saved in Neon as well.
     try {
       await saveRegistrationToNeon(newUser, ip_address, user_agent);
     } catch (neonErr) {
-      await run(`DELETE FROM login_logs WHERE user_id = ?`, [newUser.id]);
-      await run(`DELETE FROM registration_logs WHERE user_id = ?`, [newUser.id]);
-      await run(`DELETE FROM users WHERE id = ?`, [newUser.id]);
-      console.error('Registration rolled back because Neon persistence failed:', neonErr.message);
-      return res.status(neonErr.code === 'USER_ALREADY_EXISTS' ? 409 : 503).json({
-        error: neonErr.code === 'USER_ALREADY_EXISTS'
-          ? 'Email or Student ID is already registered.'
-          : 'Registration could not be completed because the cloud database is unavailable. Please try again.'
-      });
+      if (neonErr.code === 'USER_ALREADY_EXISTS') {
+        await run(`DELETE FROM login_logs WHERE user_id = ?`, [newUser.id]);
+        await run(`DELETE FROM registration_logs WHERE user_id = ?`, [newUser.id]);
+        await run(`DELETE FROM users WHERE id = ?`, [newUser.id]);
+        return res.status(409).json({ error: 'Email or Student ID is already registered.' });
+      }
+
+      console.error('Student registration was saved locally, but Neon sync failed:', neonErr.message);
     }
 
     const token = jwt.sign(

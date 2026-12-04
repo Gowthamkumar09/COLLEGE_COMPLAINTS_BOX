@@ -61,7 +61,7 @@ function startServer(retries = 5) {
   initDB()
     .then(() => {
       // Trigger background sync to Neon PostgreSQL Cloud DB if configured
-      if (process.env.NEON_DATABASE_URL) {
+      if (process.env.NEON_DATABASE_URL || process.env.DATABASE_URL) {
         try {
           const { syncToNeon } = require('./sync-neon');
           syncToNeon()

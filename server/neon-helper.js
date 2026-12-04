@@ -9,7 +9,9 @@ function getNeonClient() {
   url = url.replace('-pooler.c-6', '.c-6');
   return new Client({
     connectionString: url,
-    ssl: { rejectUnauthorized: false }
+    ssl: { rejectUnauthorized: false },
+    connectionTimeoutMillis: 10000,
+    query_timeout: 10000
   });
 }
 
