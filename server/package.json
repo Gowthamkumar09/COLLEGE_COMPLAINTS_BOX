@@ -7,7 +7,8 @@
     "start": "node server.js",
     "dev": "node --watch-path=server.js --watch-path=routes --watch-path=middleware --watch-path=db.js server.js",
     "test-api": "node test-api.js",
-    "test-registration": "node test-registration.js"
+    "test-registration": "node test-registration.js",
+    "sync-neon": "node sync-neon.js"
   },
   "dependencies": {
     "bcryptjs": "^2.4.3",

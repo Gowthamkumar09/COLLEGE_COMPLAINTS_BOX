@@ -2,7 +2,7 @@ const path = require('path');
 require('dotenv').config({ path: path.join(__dirname, '.env') });
 const express = require('express');
 const cors = require('cors');
-const { initDB } = require('./db');
+const { initDB, isPostgres } = require('./db');
 
 const authRoutes = require('./routes/auth');
 const complaintRoutes = require('./routes/complaints');
@@ -61,7 +61,7 @@ function startServer(retries = 5) {
   initDB()
     .then(() => {
       // Trigger background sync to Neon PostgreSQL Cloud DB if configured
-      if (process.env.NEON_DATABASE_URL || process.env.DATABASE_URL) {
+      if (!isPostgres() && (process.env.NEON_DATABASE_URL || process.env.DATABASE_URL)) {
         try {
           const { syncToNeon } = require('./sync-neon');
           syncToNeon()

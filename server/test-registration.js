@@ -29,7 +29,8 @@ async function testRegistration(neonError, expectedStatus, shouldKeepLocalUser) 
       routeRuns.push(sql);
       return { lastID: 41 };
     },
-    all: async () => []
+    all: async () => [],
+    isPostgres: () => false
   };
   const originalLoad = Module._load;
   const originalConsoleError = console.error;

@@ -1,7 +1,7 @@
 const express = require('express');
 const bcrypt = require('bcryptjs');
 const jwt = require('jsonwebtoken');
-const { get, run, all } = require('../db');
+const { get, run, all, isPostgres } = require('../db');
 const { authenticateToken, JWT_SECRET } = require('../middleware/auth');
 const { saveRegistrationToNeon, saveLoginToNeon } = require('../neon-helper');
 
@@ -82,17 +82,19 @@ router.post('/register', async (req, res) => {
       [newUser.id, newUser.name, newUser.email, ip_address, user_agent]
     );
 
-    try {
-      await saveRegistrationToNeon(newUser, ip_address, user_agent);
-    } catch (neonErr) {
-      if (neonErr.code === 'USER_ALREADY_EXISTS') {
-        await run(`DELETE FROM login_logs WHERE user_id = ?`, [newUser.id]);
-        await run(`DELETE FROM registration_logs WHERE user_id = ?`, [newUser.id]);
-        await run(`DELETE FROM users WHERE id = ?`, [newUser.id]);
-        return res.status(409).json({ error: 'Email or Student ID is already registered.' });
-      }
+    if (!isPostgres()) {
+      try {
+        await saveRegistrationToNeon(newUser, ip_address, user_agent);
+      } catch (neonErr) {
+        if (neonErr.code === 'USER_ALREADY_EXISTS') {
+          await run(`DELETE FROM login_logs WHERE user_id = ?`, [newUser.id]);
+          await run(`DELETE FROM registration_logs WHERE user_id = ?`, [newUser.id]);
+          await run(`DELETE FROM users WHERE id = ?`, [newUser.id]);
+          return res.status(409).json({ error: 'Email or Student ID is already registered.' });
+        }
 
-      console.error('Student registration was saved locally, but Neon sync failed:', neonErr.message);
+        console.error('Student registration was saved locally, but Neon sync failed:', neonErr.message);
+      }
     }
 
     const token = jwt.sign(
@@ -177,9 +179,11 @@ router.post('/login', async (req, res) => {
     );
 
     // Asynchronously save login audit log to Neon Cloud Database (NEON_DATABASE_URL)
-    saveLoginToNeon(user, ip_address, user_agent).catch(err => {
-      console.error('Non-blocking Neon DB login log failed:', err.message);
-    });
+    if (!isPostgres()) {
+      saveLoginToNeon(user, ip_address, user_agent).catch(err => {
+        console.error('Non-blocking Neon DB login log failed:', err.message);
+      });
+    }
 
     res.json({
       message: 'Login successful',

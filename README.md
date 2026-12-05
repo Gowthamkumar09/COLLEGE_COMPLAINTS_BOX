@@ -84,7 +84,7 @@ The **College Complaint Management System** replaces traditional paper-based or 
 
 ## 4. Tech Stack
 
-- **Backend**: Node.js, Express.js REST API, SQLite database (with foreign key enforcement), JWT Authentication, Password Hashing (`bcryptjs`), Multer (File Uploads).
+- **Backend**: Node.js, Express.js REST API, SQLite for local development and PostgreSQL for production, JWT Authentication, Password Hashing (`bcryptjs`), Multer (File Uploads).
 - **Frontend**: React 18, Vite, React Router DOM v6, Lucide Icons, Modern Glassmorphism CSS Design System with Outfit & Plus Jakarta Sans typography.
 
 ---
@@ -142,11 +142,17 @@ The system automatically initializes and seeds standard test accounts upon first
    cd server && npm run test-api
    ```
 
+### Persistent Database on Render
+
+Production uses PostgreSQL instead of the local SQLite file. Create or use a Neon PostgreSQL database, then add its connection string to the Render service as `NEON_DATABASE_URL` (or `DATABASE_URL`) and set `DB_DRIVER=postgres`. Redeploy after saving the environment variables. Keep the connection string private and do not commit it. The app will fail to start in production if no PostgreSQL URL is configured rather than silently using temporary local storage.
+
+Local development continues to use `server/complaints.db`. To copy a local SQLite database into Neon, run `npm --prefix server run sync-neon` before deploying the PostgreSQL-backed version. This command syncs the SQLite file from the machine where it runs; it cannot retrieve data from an already-discarded Render filesystem.
+
 ---
 
 ## 8. Database Design & Schema
 
-The relational database (`complaints.db`) consists of 8 interconnected tables:
+The relational database used by the app (SQLite locally, PostgreSQL in production) consists of interconnected tables:
 
 ```text
                     ┌──────────────┐
@@ -223,7 +229,7 @@ COMPLANT BOX/
 ├── server/                   # Backend Node.js / Express Application
 │   ├── package.json
 │   ├── server.js             # Main server entry point
-│   ├── db.js                 # SQLite schema & seeding engine
+│   ├── db.js                 # SQLite/PostgreSQL initialization and query adapter
 │   ├── test-api.js           # Automated API verification test suite
 │   ├── middleware/
 │   │   └── auth.js           # JWT & RBAC authorization middleware

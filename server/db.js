@@ -1,12 +1,66 @@
 const sqlite3 = require('sqlite3').verbose();
 const path = require('path');
 const bcrypt = require('bcryptjs');
+const { Pool } = require('pg');
 
+const databaseUrl = process.env.NEON_DATABASE_URL || process.env.DATABASE_URL;
+const isProduction = process.env.NODE_ENV === 'production' || process.env.RENDER === 'true';
+const configuredDriver = process.env.DB_DRIVER && process.env.DB_DRIVER.toLowerCase();
+if (configuredDriver && !['sqlite', 'postgres'].includes(configuredDriver)) {
+  throw new Error('DB_DRIVER must be either "sqlite" or "postgres".');
+}
+const usePostgres = configuredDriver ? configuredDriver === 'postgres' : isProduction;
+
+if (usePostgres && !databaseUrl) {
+  throw new Error('PostgreSQL is required for this deployment. Set NEON_DATABASE_URL or DATABASE_URL.');
+}
+
+const pool = usePostgres
+  ? new Pool({
+      connectionString: databaseUrl,
+      ssl: { rejectUnauthorized: false },
+      max: 5,
+      connectionTimeoutMillis: 10000
+    })
+  : null;
 const dbPath = path.resolve(__dirname, 'complaints.db');
-const db = new sqlite3.Database(dbPath);
+const db = pool || new sqlite3.Database(dbPath);
+
+function toPostgresSql(sql) {
+  let parameterIndex = 0;
+  return sql.replace(/\?/g, () => `$${++parameterIndex}`);
+}
+
+function normalizePostgresRow(row) {
+  return Object.fromEntries(
+    Object.entries(row).map(([key, value]) => [
+      key,
+      value instanceof Date
+        ? value.toISOString()
+        : (
+          ['c', 'count', 'total_count', 'total_feedback', 'total_logins', 'avg_rating', 'complaint_count', 'staff_count', 'active_assignments'].includes(key) ||
+          key.endsWith('_count')
+        ) && value !== null && value !== undefined
+          ? Number(value)
+          : value
+    ])
+  );
+}
 
 // Helper function to run SQL queries as Promises
 function run(sql, params = []) {
+  if (pool) {
+    let query = toPostgresSql(sql).trim().replace(/;\s*$/, '');
+    if (/^INSERT\b/i.test(query) && !/\bRETURNING\b/i.test(query)) {
+      query += ' RETURNING id';
+    }
+
+    return pool.query(query, params).then((result) => ({
+      lastID: result.rows[0] ? result.rows[0].id : undefined,
+      changes: result.rowCount
+    }));
+  }
+
   return new Promise((resolve, reject) => {
     db.run(sql, params, function (err) {
       if (err) reject(err);
@@ -16,6 +70,12 @@ function run(sql, params = []) {
 }
 
 function get(sql, params = []) {
+  if (pool) {
+    return pool.query(toPostgresSql(sql), params).then((result) => (
+      result.rows[0] ? normalizePostgresRow(result.rows[0]) : undefined
+    ));
+  }
+
   return new Promise((resolve, reject) => {
     db.get(sql, params, (err, row) => {
       if (err) reject(err);
@@ -25,6 +85,12 @@ function get(sql, params = []) {
 }
 
 function all(sql, params = []) {
+  if (pool) {
+    return pool.query(toPostgresSql(sql), params).then((result) => (
+      result.rows.map(normalizePostgresRow)
+    ));
+  }
+
   return new Promise((resolve, reject) => {
     db.all(sql, params, (err, rows) => {
       if (err) reject(err);
@@ -34,6 +100,11 @@ function all(sql, params = []) {
 }
 
 async function initDB() {
+  if (pool) {
+    await initPostgresDB();
+    return;
+  }
+
   await run(`PRAGMA foreign_keys = ON`);
 
   // Users Table
@@ -221,6 +292,166 @@ async function initDB() {
   await ensureDepartments();
 }
 
+async function initPostgresDB() {
+  const schema = [
+    `CREATE TABLE IF NOT EXISTS users (
+      id SERIAL PRIMARY KEY,
+      name TEXT NOT NULL,
+      student_id TEXT UNIQUE,
+      email TEXT UNIQUE NOT NULL,
+      password_hash TEXT NOT NULL,
+      role TEXT CHECK(role IN ('student', 'admin')) NOT NULL,
+      department_id INTEGER,
+      year INTEGER,
+      phone TEXT,
+      notif_email INTEGER DEFAULT 1,
+      notif_status INTEGER DEFAULT 1,
+      created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+      updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+    )`,
+    `CREATE TABLE IF NOT EXISTS departments (
+      id SERIAL PRIMARY KEY,
+      name TEXT NOT NULL UNIQUE,
+      description TEXT,
+      status TEXT CHECK(status IN ('Active', 'Inactive')) DEFAULT 'Active',
+      created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+      updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+    )`,
+    `CREATE TABLE IF NOT EXISTS staff (
+      id SERIAL PRIMARY KEY,
+      name TEXT NOT NULL,
+      email TEXT UNIQUE NOT NULL,
+      phone TEXT,
+      department_id INTEGER,
+      role TEXT NOT NULL,
+      status TEXT CHECK(status IN ('Active', 'Inactive')) DEFAULT 'Active',
+      created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+      updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+    )`,
+    `CREATE TABLE IF NOT EXISTS complaints (
+      id SERIAL PRIMARY KEY,
+      complaint_number TEXT UNIQUE NOT NULL,
+      student_id INTEGER NOT NULL,
+      title TEXT NOT NULL,
+      category TEXT NOT NULL,
+      description TEXT NOT NULL,
+      location TEXT NOT NULL,
+      priority TEXT CHECK(priority IN ('Low', 'Medium', 'High', 'Critical')) DEFAULT 'Medium',
+      status TEXT CHECK(status IN ('Submitted', 'Under Review', 'Assigned', 'In Progress', 'Resolved', 'Closed')) DEFAULT 'Submitted',
+      department_id INTEGER,
+      assigned_staff_id INTEGER,
+      created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+      updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+      resolved_at TIMESTAMP,
+      closed_at TIMESTAMP
+    )`,
+    `CREATE TABLE IF NOT EXISTS complaint_attachments (
+      id SERIAL PRIMARY KEY,
+      complaint_id INTEGER NOT NULL,
+      file_name TEXT NOT NULL,
+      file_url TEXT NOT NULL,
+      file_type TEXT,
+      file_size INTEGER,
+      uploaded_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+    )`,
+    `CREATE TABLE IF NOT EXISTS complaint_updates (
+      id SERIAL PRIMARY KEY,
+      complaint_id INTEGER NOT NULL,
+      user_id INTEGER,
+      user_name TEXT,
+      user_role TEXT,
+      status TEXT,
+      comment TEXT,
+      created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+    )`,
+    `CREATE TABLE IF NOT EXISTS resolutions (
+      id SERIAL PRIMARY KEY,
+      complaint_id INTEGER UNIQUE NOT NULL,
+      resolved_by TEXT NOT NULL,
+      description TEXT NOT NULL,
+      attachment_url TEXT,
+      resolved_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+    )`,
+    `CREATE TABLE IF NOT EXISTS feedback (
+      id SERIAL PRIMARY KEY,
+      complaint_id INTEGER UNIQUE NOT NULL,
+      student_id INTEGER NOT NULL,
+      rating INTEGER CHECK(rating >= 1 AND rating <= 5) NOT NULL,
+      comment TEXT,
+      created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+    )`,
+    `CREATE TABLE IF NOT EXISTS login_logs (
+      id SERIAL PRIMARY KEY,
+      user_id INTEGER NOT NULL,
+      user_name TEXT NOT NULL,
+      email TEXT NOT NULL,
+      role TEXT NOT NULL,
+      ip_address TEXT,
+      user_agent TEXT,
+      created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+    )`,
+    `CREATE TABLE IF NOT EXISTS registration_logs (
+      id SERIAL PRIMARY KEY,
+      user_id INTEGER NOT NULL,
+      user_name TEXT NOT NULL,
+      student_id TEXT,
+      email TEXT NOT NULL,
+      role TEXT NOT NULL,
+      department_name TEXT,
+      year INTEGER,
+      phone TEXT,
+      ip_address TEXT,
+      user_agent TEXT,
+      created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+    )`,
+    `CREATE TABLE IF NOT EXISTS user_profile_history (
+      id SERIAL PRIMARY KEY,
+      user_id INTEGER NOT NULL,
+      old_name TEXT,
+      new_name TEXT,
+      old_email TEXT,
+      new_email TEXT,
+      old_phone TEXT,
+      new_phone TEXT,
+      change_summary TEXT,
+      created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+    )`,
+    `ALTER TABLE users ADD COLUMN IF NOT EXISTS notif_email INTEGER DEFAULT 1`,
+    `ALTER TABLE users ADD COLUMN IF NOT EXISTS notif_status INTEGER DEFAULT 1`
+  ];
+
+  for (const statement of schema) {
+    await pool.query(statement);
+  }
+
+  const idTables = [
+    'users',
+    'departments',
+    'staff',
+    'complaints',
+    'complaint_attachments',
+    'complaint_updates',
+    'resolutions',
+    'feedback',
+    'login_logs',
+    'registration_logs',
+    'user_profile_history'
+  ];
+
+  for (const table of idTables) {
+    const sequence = `${table}_id_seq`;
+    await pool.query(`CREATE SEQUENCE IF NOT EXISTS ${sequence}`);
+    await pool.query(`ALTER TABLE ${table} ALTER COLUMN id SET DEFAULT nextval('${sequence}')`);
+    await pool.query(`ALTER SEQUENCE ${sequence} OWNED BY ${table}.id`);
+    await pool.query(
+      `SELECT setval('${sequence}', GREATEST(COALESCE((SELECT MAX(id) FROM ${table}), 1), 1), EXISTS (SELECT 1 FROM ${table}))`
+    );
+  }
+
+  await seedDatabase();
+  await ensureDepartments();
+}
+
 const defaultDepts = [
   { name: 'Computer Science and Engineering (CSE)', desc: 'Department of Computer Science and Engineering' },
   { name: 'Artificial Intelligence (AI)', desc: 'Department of Artificial Intelligence' },
@@ -281,5 +512,7 @@ module.exports = {
   run,
   get,
   all,
-  initDB
+  initDB,
+  isPostgres: () => Boolean(pool),
+  toPostgresSql
 };
