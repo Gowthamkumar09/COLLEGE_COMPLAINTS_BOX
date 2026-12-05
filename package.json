@@ -5,9 +5,9 @@
   "scripts": {
     "setup": "npm install && cd server && npm install && cd ../client && npm install",
     "start": "cd server && npm start",
-    "dev": "npx --yes concurrently \"npm run dev:server\" \"npm run dev:client\"",
+    "dev": "npx --yes concurrently --kill-others \"npm run dev:server\" \"npm run dev:client\"",
     "dev:server": "cd server && npm run dev",
-    "dev:client": "cd client && npm run dev",
+    "dev:client": "node scripts/wait-for-api.js && npm --prefix client run dev:vite",
     "build:client": "cd client && npm run build",
     "users": "node -e \"const sqlite3 = require('./server/node_modules/sqlite3'); const db = new sqlite3.Database('./server/complaints.db'); db.all('SELECT id, name, email, role, student_id FROM users', (err, rows) => console.table(rows));\""
   }

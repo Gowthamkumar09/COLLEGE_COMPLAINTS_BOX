@@ -125,25 +125,19 @@ The system automatically initializes and seeds standard test accounts upon first
    ```
    *This installs root, backend (`server/`), and frontend (`client/`) dependencies.*
 
-2. **Start Backend API Server**:
+2. **Start the application**:
    ```bash
-   npm run dev:server
+   npm run dev
    ```
-   The backend API will start on **`http://localhost:5000`** and seed `complaints.db`.
+   This starts both the backend API and frontend together. Open **`http://localhost:3000`** in your browser and keep the terminal running while you use the app. Do not start only the frontend; login and other features require the API server.
 
-3. **Start Frontend Client**:
-   ```bash
-   npm run dev:client
-   ```
-   Open **`http://localhost:3000`** in your browser.
-
-4. **Build Production Bundle**:
+3. **Build Production Bundle**:
    ```bash
    npm run build:client
    npm start
    ```
 
-5. **Run Automated API Verification Suite**:
+4. **Run Automated API Verification Suite**:
    ```bash
    cd server && npm run test-api
    ```

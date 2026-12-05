@@ -26,12 +26,27 @@ async function request(endpoint, options = {}) {
     headers['Content-Type'] = 'application/json';
   }
 
-  const response = await fetch(`${API_BASE}${endpoint}`, {
-    ...options,
-    headers
-  });
+  let response;
+  try {
+    response = await fetch(`${API_BASE}${endpoint}`, {
+      ...options,
+      headers
+    });
+  } catch (error) {
+    if (error.name === 'AbortError') throw error;
 
-  const data = await response.json().catch(() => ({}));
+    const message = import.meta.env.DEV
+      ? 'Cannot connect to the API server. Run "npm run dev" from the project root and try again.'
+      : 'Cannot connect to the API server. Please try again later.';
+    throw new Error(message);
+  }
+
+  let data;
+  try {
+    data = await response.json();
+  } catch {
+    data = null;
+  }
 
   if (!response.ok) {
     if (response.status === 401 || response.status === 403) {
@@ -40,7 +55,16 @@ async function request(endpoint, options = {}) {
         window.dispatchEvent(new Event('auth:unauthorized'));
       }
     }
-    throw new Error(data.error || 'API Request Failed');
+    throw new Error(
+      data?.error ||
+      (data === null
+        ? `The API returned an invalid response (HTTP ${response.status}).`
+        : `API request failed with HTTP ${response.status}.`)
+    );
+  }
+
+  if (data === null) {
+    throw new Error('The API returned an invalid response. Please try again later.');
   }
 
   return data;

@@ -1,7 +1,7 @@
 import React from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
-import { LogOut, PlusCircle, LayoutDashboard, Menu, Settings } from 'lucide-react';
+import { LogOut, PlusCircle, LayoutDashboard, Menu } from 'lucide-react';
 
 export default function Navbar({ onToggleSidebar }) {
   const { user, logout } = useAuth();
@@ -64,18 +64,7 @@ export default function Navbar({ onToggleSidebar }) {
                 </>
               )}
 
-              {/* User Profile Bar with Settings Icon on the Left side of Profile */}
               <div className="user-profile-bar">
-                {/* Settings Icon on left side of profile */}
-                <Link
-                  to="/settings"
-                  className="btn btn-secondary btn-sm"
-                  title="Settings & Preferences"
-                  style={{ padding: '0.4rem 0.6rem', display: 'inline-flex', alignItems: 'center', justifyContent: 'center' }}
-                >
-                  <Settings size={18} />
-                </Link>
-
                 {/* Profile Avatar */}
                 <div className="user-avatar-hide-mobile" style={{
                   width: '34px',
