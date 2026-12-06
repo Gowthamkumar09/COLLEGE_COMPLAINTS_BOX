@@ -65,9 +65,6 @@ export default function Sidebar({ isOpen, onClose }) {
             <NavLink to="/student/history" style={linkStyle} onClick={onClose}>
               <History size={18} /> Complaint History
             </NavLink>
-            <NavLink to="/student/login-history" style={linkStyle} onClick={onClose}>
-              <Clock size={18} /> Login History
-            </NavLink>
             <NavLink to="/student/profile" style={linkStyle} onClick={onClose}>
               <User size={18} /> My Profile
             </NavLink>

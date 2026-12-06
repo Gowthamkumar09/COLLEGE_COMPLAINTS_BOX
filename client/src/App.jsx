@@ -16,7 +16,6 @@ import StudentComplaints from './pages/StudentComplaints';
 import NewComplaint from './pages/NewComplaint';
 import ComplaintDetail from './pages/ComplaintDetail';
 import StudentHistory from './pages/StudentHistory';
-import StudentLoginHistory from './pages/StudentLoginHistory';
 import StudentProfile from './pages/StudentProfile';
 
 // Admin Pages
@@ -89,7 +88,6 @@ export default function App() {
             <Route path="/student/complaints/new" element={<ProtectedRoute allowedRole="student"><NewComplaint /></ProtectedRoute>} />
             <Route path="/student/complaints/:id" element={<ProtectedRoute allowedRole="student"><ComplaintDetail /></ProtectedRoute>} />
             <Route path="/student/history" element={<ProtectedRoute allowedRole="student"><StudentHistory /></ProtectedRoute>} />
-            <Route path="/student/login-history" element={<ProtectedRoute allowedRole="student"><StudentLoginHistory /></ProtectedRoute>} />
             <Route path="/student/profile" element={<ProtectedRoute allowedRole="student"><StudentProfile /></ProtectedRoute>} />
 
             {/* Admin Protected Routes */}
