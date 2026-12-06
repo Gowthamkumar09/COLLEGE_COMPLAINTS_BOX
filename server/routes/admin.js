@@ -50,12 +50,12 @@ router.get('/complaints', async (req, res) => {
     }
 
     if (startDate) {
-      query += ` AND DATE(c.created_at) >= DATE(?)`;
+      query += ` AND CAST(c.created_at AS DATE) >= CAST(? AS DATE)`;
       params.push(startDate);
     }
 
     if (endDate) {
-      query += ` AND DATE(c.created_at) <= DATE(?)`;
+      query += ` AND CAST(c.created_at AS DATE) <= CAST(? AS DATE)`;
       params.push(endDate);
     }
 

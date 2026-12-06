@@ -2,11 +2,16 @@ const path = require('path');
 require('dotenv').config({ path: path.join(__dirname, '.env') });
 const { Client } = require('pg');
 
-function getNeonClient() {
-  let url = process.env.NEON_DATABASE_URL || process.env.DATABASE_URL;
-  if (!url) return null;
+function normalizeNeonUrl(url) {
+  if (!url) return url;
   // Automatically strip '-pooler' from hostname to prevent DNS pooler lookup failures
-  url = url.replace('-pooler.c-6', '.c-6');
+  return url.replace('-pooler.c-6', '.c-6');
+}
+
+function getNeonClient() {
+  const rawUrl = process.env.NEON_DATABASE_URL || process.env.DATABASE_URL;
+  if (!rawUrl) return null;
+  const url = normalizeNeonUrl(rawUrl);
   return new Client({
     connectionString: url,
     ssl: { rejectUnauthorized: false },
@@ -31,6 +36,8 @@ async function initNeonTables(client) {
       department_id INT,
       year INT,
       phone VARCHAR(50),
+      notif_email INT DEFAULT 1,
+      notif_status INT DEFAULT 1,
       created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
       updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
     );
@@ -40,8 +47,10 @@ async function initNeonTables(client) {
   await client.query(`CREATE SEQUENCE IF NOT EXISTS users_id_seq;`).catch(() => {});
   await client.query(`ALTER TABLE users ALTER COLUMN id SET DEFAULT nextval('users_id_seq');`).catch(() => {});
 
-  // Ensure password_hash column exists in legacy tables
+  // Ensure columns exist in legacy tables
   await client.query(`ALTER TABLE users ADD COLUMN IF NOT EXISTS password_hash TEXT;`).catch(() => {});
+  await client.query(`ALTER TABLE users ADD COLUMN IF NOT EXISTS notif_email INT DEFAULT 1;`).catch(() => {});
+  await client.query(`ALTER TABLE users ADD COLUMN IF NOT EXISTS notif_status INT DEFAULT 1;`).catch(() => {});
 
   // 2. registration_logs table
   await client.query(`
@@ -122,8 +131,8 @@ async function saveRegistrationToNeon(newUser, ipAddress = '', userAgent = '') {
     }
 
     const insertedUser = await client.query(
-      `INSERT INTO users (name, student_id, email, password_hash, role, department_id, year, phone)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+      `INSERT INTO users (name, student_id, email, password_hash, role, department_id, year, phone, notif_email, notif_status)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
        RETURNING id`,
       [
         newUser.name,
@@ -133,7 +142,9 @@ async function saveRegistrationToNeon(newUser, ipAddress = '', userAgent = '') {
         newUser.role || 'student',
         newUser.department_id || null,
         newUser.year || null,
-        newUser.phone || null
+        newUser.phone || null,
+        newUser.notif_email !== undefined ? newUser.notif_email : 1,
+        newUser.notif_status !== undefined ? newUser.notif_status : 1
       ]
     );
 
@@ -167,12 +178,9 @@ async function saveRegistrationToNeon(newUser, ipAddress = '', userAgent = '') {
 }
 
 /**
- * Real-time helper: Save login record directly to Neon DB
+ * Real-time helper: Save login record directly to Neon DB (upserting user if missing in Neon)
  */
 async function saveLoginToNeon(user, ipAddress = '', userAgent = '') {
-  const url = process.env.NEON_DATABASE_URL || process.env.DATABASE_URL;
-  if (!url) return;
-
   const client = getNeonClient();
   if (!client) return;
 
@@ -180,12 +188,30 @@ async function saveLoginToNeon(user, ipAddress = '', userAgent = '') {
     await client.connect();
     await initNeonTables(client);
 
-    const cloudUser = await client.query(
+    let cloudUser = await client.query(
       `SELECT id FROM users WHERE LOWER(email) = LOWER($1)`,
       [user.email]
     );
+
     if (!cloudUser.rowCount) {
-      throw new Error('Registered user is missing from Neon.');
+      cloudUser = await client.query(
+        `INSERT INTO users (name, student_id, email, password_hash, role, department_id, year, phone)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+         ON CONFLICT (email) DO UPDATE SET
+           name = EXCLUDED.name,
+           password_hash = COALESCE(EXCLUDED.password_hash, users.password_hash)
+         RETURNING id`,
+        [
+          user.name,
+          user.student_id || null,
+          user.email,
+          user.password_hash || null,
+          user.role || 'student',
+          user.department_id || null,
+          user.year || null,
+          user.phone || null
+        ]
+      );
     }
 
     await client.query(
@@ -209,9 +235,104 @@ async function saveLoginToNeon(user, ipAddress = '', userAgent = '') {
   }
 }
 
+/**
+ * Fetch a single user by email from Neon DB (used as fallback if local SQLite DB was reset)
+ */
+async function getUserFromNeonByEmail(email) {
+  const client = getNeonClient();
+  if (!client) return null;
+
+  try {
+    await client.connect();
+    await initNeonTables(client);
+    const res = await client.query(
+      `SELECT id, name, student_id, email, password_hash, role, department_id, year, phone,
+              COALESCE(notif_email, 1) as notif_email, COALESCE(notif_status, 1) as notif_status,
+              created_at, updated_at
+       FROM users WHERE LOWER(email) = LOWER($1) LIMIT 1`,
+      [String(email).trim()]
+    );
+    return res.rows[0] || null;
+  } catch (err) {
+    console.error('⚠️ [Neon Cloud DB] Failed to fetch user by email:', err.message);
+    return null;
+  } finally {
+    await client.end().catch(() => {});
+  }
+}
+
+/**
+ * Sync an updated user profile/password to Neon DB
+ */
+async function syncUserToNeon(user, previousEmail = null) {
+  const client = getNeonClient();
+  if (!client) return;
+
+  try {
+    await client.connect();
+    await initNeonTables(client);
+
+    if (previousEmail && previousEmail.toLowerCase() !== user.email.toLowerCase()) {
+      await client.query(
+        `UPDATE users
+         SET name = $1, email = $2, phone = $3, department_id = $4, year = $5,
+             password_hash = COALESCE($6, password_hash),
+             notif_email = $7, notif_status = $8, updated_at = CURRENT_TIMESTAMP
+         WHERE LOWER(email) = LOWER($9)`,
+        [
+          user.name,
+          user.email,
+          user.phone || null,
+          user.department_id || null,
+          user.year || null,
+          user.password_hash || null,
+          user.notif_email !== undefined ? user.notif_email : 1,
+          user.notif_status !== undefined ? user.notif_status : 1,
+          previousEmail
+        ]
+      );
+    }
+
+    await client.query(
+      `INSERT INTO users (name, student_id, email, password_hash, role, department_id, year, phone, notif_email, notif_status)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
+       ON CONFLICT (email) DO UPDATE SET
+         name = EXCLUDED.name,
+         student_id = COALESCE(EXCLUDED.student_id, users.student_id),
+         password_hash = COALESCE(EXCLUDED.password_hash, users.password_hash),
+         role = EXCLUDED.role,
+         department_id = EXCLUDED.department_id,
+         year = EXCLUDED.year,
+         phone = EXCLUDED.phone,
+         notif_email = EXCLUDED.notif_email,
+         notif_status = EXCLUDED.notif_status,
+         updated_at = CURRENT_TIMESTAMP`,
+      [
+        user.name,
+        user.student_id || null,
+        user.email,
+        user.password_hash || null,
+        user.role || 'student',
+        user.department_id || null,
+        user.year || null,
+        user.phone || null,
+        user.notif_email !== undefined ? user.notif_email : 1,
+        user.notif_status !== undefined ? user.notif_status : 1
+      ]
+    );
+  } catch (err) {
+    console.error('⚠️ [Neon Cloud DB] Failed to sync user update:', err.message);
+  } finally {
+    await client.end().catch(() => {});
+  }
+}
+
 module.exports = {
+  normalizeNeonUrl,
   getNeonClient,
   initNeonTables,
   saveRegistrationToNeon,
-  saveLoginToNeon
+  saveLoginToNeon,
+  getUserFromNeonByEmail,
+  syncUserToNeon
 };

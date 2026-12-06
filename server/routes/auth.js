@@ -3,7 +3,12 @@ const bcrypt = require('bcryptjs');
 const jwt = require('jsonwebtoken');
 const { get, run, all, isPostgres } = require('../db');
 const { authenticateToken, JWT_SECRET } = require('../middleware/auth');
-const { saveRegistrationToNeon, saveLoginToNeon } = require('../neon-helper');
+const {
+  saveRegistrationToNeon,
+  saveLoginToNeon,
+  getUserFromNeonByEmail,
+  syncUserToNeon
+} = require('../neon-helper');
 
 const router = express.Router();
 
@@ -134,12 +139,51 @@ router.post('/login', async (req, res) => {
       [identifier]
     );
 
-    if (!user) {
-      return res.status(401).json({ error: 'Invalid credentials.' });
+    let isMatch = user && user.password_hash
+      ? await bcrypt.compare(cleanPassword, user.password_hash)
+      : false;
+
+    // Fallback to Neon Cloud DB if running on SQLite and user is missing or password was updated in cloud
+    if (!isPostgres() && (!user || !isMatch) && typeof getUserFromNeonByEmail === 'function') {
+      const neonUser = await getUserFromNeonByEmail(identifier);
+      if (neonUser && neonUser.password_hash) {
+        const neonMatch = await bcrypt.compare(cleanPassword, neonUser.password_hash);
+        if (neonMatch) {
+          isMatch = true;
+          if (!user) {
+            try {
+              const insertRes = await run(
+                `INSERT INTO users (name, student_id, email, password_hash, role, department_id, year, phone, notif_email, notif_status)
+                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+                [
+                  neonUser.name,
+                  neonUser.student_id || null,
+                  neonUser.email,
+                  neonUser.password_hash,
+                  neonUser.role || 'student',
+                  neonUser.department_id || null,
+                  neonUser.year || null,
+                  neonUser.phone || null,
+                  neonUser.notif_email !== undefined ? neonUser.notif_email : 1,
+                  neonUser.notif_status !== undefined ? neonUser.notif_status : 1
+                ]
+              );
+              user = await get(`SELECT * FROM users WHERE id = ?`, [insertRes.lastID]);
+            } catch (restoreErr) {
+              user = neonUser;
+            }
+          } else {
+            await run(
+              `UPDATE users SET name = ?, password_hash = ?, phone = ?, department_id = ?, year = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?`,
+              [neonUser.name, neonUser.password_hash, neonUser.phone || user.phone, neonUser.department_id || user.department_id, neonUser.year || user.year, user.id]
+            ).catch(() => {});
+            user = (await get(`SELECT * FROM users WHERE id = ?`, [user.id])) || neonUser;
+          }
+        }
+      }
     }
 
-    const isMatch = await bcrypt.compare(cleanPassword, user.password_hash);
-    if (!isMatch) {
+    if (!user || !isMatch) {
       return res.status(401).json({ error: 'Invalid credentials.' });
     }
 
@@ -311,6 +355,12 @@ router.put('/profile', authenticateToken, async (req, res) => {
        FROM users u LEFT JOIN departments d ON u.department_id = d.id WHERE u.id = ?`,
       [userId]
     );
+
+    if (!isPostgres() && typeof syncUserToNeon === 'function') {
+      syncUserToNeon({ ...updatedUser, password_hash }, user.email).catch((err) => {
+        console.error('Non-blocking Neon profile sync failed:', err.message);
+      });
+    }
 
     const token = jwt.sign(
       { id: updatedUser.id, name: updatedUser.name, email: updatedUser.email, role: updatedUser.role },

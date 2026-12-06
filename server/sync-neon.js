@@ -11,7 +11,7 @@ async function ensureAuditSyncColumns(client, tableName) {
 async function syncToNeon() {
   await initDB();
 
-  const users = await all('SELECT id, name, student_id, email, password_hash, role, department_id, year, phone, created_at, updated_at FROM users ORDER BY id ASC');
+  const users = await all('SELECT id, name, student_id, email, password_hash, role, department_id, year, phone, COALESCE(notif_email, 1) as notif_email, COALESCE(notif_status, 1) as notif_status, created_at, updated_at FROM users ORDER BY id ASC');
   const departments = await all('SELECT * FROM departments ORDER BY id ASC');
   const staffList = await all('SELECT * FROM staff ORDER BY id ASC');
   const regLogs = await all('SELECT id, user_id, user_name, student_id, email, role, department_name, year, phone, ip_address, user_agent, created_at FROM registration_logs ORDER BY id ASC');
@@ -46,19 +46,21 @@ async function syncToNeon() {
     await ensureAuditSyncColumns(client, 'login_logs');
     await ensureAuditSyncColumns(client, 'user_profile_history');
 
-    // 1. Users (`users`)
+    // 1. Users (`users`) - bi-directional sync
     for (const u of users) {
       await client.query(
-        `INSERT INTO users (name, student_id, email, password_hash, role, department_id, year, phone, created_at, updated_at)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
+        `INSERT INTO users (name, student_id, email, password_hash, role, department_id, year, phone, notif_email, notif_status, created_at, updated_at)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
          ON CONFLICT (email) DO UPDATE SET
            name = EXCLUDED.name,
-           student_id = EXCLUDED.student_id,
+           student_id = COALESCE(EXCLUDED.student_id, users.student_id),
            password_hash = COALESCE(EXCLUDED.password_hash, users.password_hash),
            role = EXCLUDED.role,
            department_id = EXCLUDED.department_id,
            year = EXCLUDED.year,
            phone = EXCLUDED.phone,
+           notif_email = EXCLUDED.notif_email,
+           notif_status = EXCLUDED.notif_status,
            updated_at = EXCLUDED.updated_at`,
         [
           u.name,
@@ -69,10 +71,41 @@ async function syncToNeon() {
           u.department_id || null,
           u.year || null,
           u.phone || null,
+          u.notif_email !== undefined ? u.notif_email : 1,
+          u.notif_status !== undefined ? u.notif_status : 1,
           u.created_at,
           u.updated_at
         ]
       );
+    }
+
+    // Restore any users from Neon DB into local SQLite if missing
+    try {
+      const cloudUsersRes = await client.query(`SELECT * FROM users;`);
+      for (const cu of cloudUsersRes.rows) {
+        if (!cu.email || !cu.password_hash) continue;
+        const localUser = await get(`SELECT id FROM users WHERE LOWER(email) = LOWER(?)`, [cu.email]);
+        if (!localUser) {
+          await run(
+            `INSERT INTO users (name, student_id, email, password_hash, role, department_id, year, phone, notif_email, notif_status)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+            [
+              cu.name,
+              cu.student_id || null,
+              cu.email,
+              cu.password_hash,
+              cu.role || 'student',
+              cu.department_id || null,
+              cu.year || null,
+              cu.phone || null,
+              cu.notif_email !== undefined && cu.notif_email !== null ? cu.notif_email : 1,
+              cu.notif_status !== undefined && cu.notif_status !== null ? cu.notif_status : 1
+            ]
+          ).catch(() => {});
+        }
+      }
+    } catch (e) {
+      console.warn('Notice: Could not restore cloud users to local cache:', e.message);
     }
 
     // 2. Departments (`departments`)

@@ -3,8 +3,18 @@ const path = require('path');
 const bcrypt = require('bcryptjs');
 const { Pool } = require('pg');
 
-const databaseUrl = process.env.NEON_DATABASE_URL || process.env.DATABASE_URL;
-const isProduction = process.env.NODE_ENV === 'production' || process.env.RENDER === 'true';
+const rawDatabaseUrl = process.env.NEON_DATABASE_URL || process.env.DATABASE_URL;
+const databaseUrl = rawDatabaseUrl ? rawDatabaseUrl.replace('-pooler.c-6', '.c-6') : rawDatabaseUrl;
+const isProduction =
+  process.env.NODE_ENV === 'production' ||
+  process.env.RENDER === 'true' ||
+  Boolean(
+    process.env.RAILWAY_ENVIRONMENT ||
+    process.env.FLY_APP_NAME ||
+    process.env.KOYEB_APP_NAME ||
+    process.env.HEROKU_APP_NAME ||
+    process.env.VERCEL
+  );
 const configuredDriver = process.env.DB_DRIVER && process.env.DB_DRIVER.toLowerCase();
 if (configuredDriver && !['sqlite', 'postgres'].includes(configuredDriver)) {
   throw new Error('DB_DRIVER must be either "sqlite" or "postgres".');
@@ -484,27 +494,26 @@ async function ensureDepartments() {
 }
 
 async function seedDatabase() {
-  const userCount = await get(`SELECT COUNT(*) as count FROM users`);
-  if (userCount.count > 0) return;
-
-  console.log('Seeding initial database content...');
-
-  // Seed Admin Account
-  const adminPasswordHash = await bcrypt.hash('admin123', 10);
-  await run(
-    `INSERT INTO users (name, email, password_hash, role) VALUES (?, ?, ?, ?)`,
-    ['System Administrator', 'admin@college.edu', adminPasswordHash, 'admin']
-  );
-
-  // Seed Departments
-  for (const d of defaultDepts) {
+  const adminCount = await get(`SELECT COUNT(*) as count FROM users WHERE role = 'admin'`);
+  if (!adminCount || adminCount.count === 0) {
+    console.log('Seeding default admin account...');
+    const adminPasswordHash = await bcrypt.hash('admin123', 10);
     await run(
-      `INSERT INTO departments (name, description) VALUES (?, ?)`,
-      [d.name, d.desc]
+      `INSERT INTO users (name, email, password_hash, role) VALUES (?, ?, ?, ?)`,
+      ['System Administrator', 'admin@college.edu', adminPasswordHash, 'admin']
     );
   }
 
-  console.log('Database seeded successfully with initial data (Admin and Departments).');
+  const deptCount = await get(`SELECT COUNT(*) as count FROM departments`);
+  if (!deptCount || deptCount.count === 0) {
+    console.log('Seeding initial departments...');
+    for (const d of defaultDepts) {
+      await run(
+        `INSERT INTO departments (name, description) VALUES (?, ?)`,
+        [d.name, d.desc]
+      );
+    }
+  }
 }
 
 module.exports = {
