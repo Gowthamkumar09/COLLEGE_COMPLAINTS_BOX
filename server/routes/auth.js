@@ -1,6 +1,8 @@
 const express = require('express');
 const bcrypt = require('bcryptjs');
 const jwt = require('jsonwebtoken');
+const crypto = require('crypto');
+const nodemailer = require('nodemailer');
 const { get, run, all, isPostgres } = require('../db');
 const { authenticateToken, JWT_SECRET } = require('../middleware/auth');
 const {
@@ -382,6 +384,219 @@ router.put('/profile', authenticateToken, async (req, res) => {
 // Logout
 router.post('/logout', (req, res) => {
   res.json({ message: 'Logged out successfully' });
+});
+
+function hashResetToken(token) {
+  return crypto.createHash('sha256').update(String(token || '')).digest('hex');
+}
+
+function resolveFrontendUrl(req) {
+  if (process.env.FRONTEND_URL && process.env.FRONTEND_URL.trim()) {
+    return process.env.FRONTEND_URL.trim().replace(/\/$/, '');
+  }
+  if (req.headers.origin && /^https?:\/\//i.test(req.headers.origin)) {
+    return req.headers.origin.replace(/\/$/, '');
+  }
+  const host = req.get('host');
+  if (host) {
+    return `${req.protocol || 'http'}://${host}`;
+  }
+  return 'http://localhost:3000';
+}
+
+// Forgot Password - always returns a generic response to prevent account enumeration
+router.post('/forgot-password', async (req, res) => {
+  try {
+    const email = String(req.body.email || '').trim().toLowerCase();
+    const genericMessage = 'If an account exists for that email, a password reset link has been sent.';
+
+    if (!email) {
+      return res.status(400).json({ error: 'Please enter your college email address.' });
+    }
+
+    const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+    if (!emailRegex.test(email)) {
+      return res.status(400).json({ error: 'Please enter a valid email address.' });
+    }
+
+    let user = await get(`SELECT * FROM users WHERE LOWER(email) = ?`, [email]);
+
+    // If running on local SQLite and user was registered in Neon, restore locally first
+    if (!user && !isPostgres() && typeof getUserFromNeonByEmail === 'function') {
+      const neonUser = await getUserFromNeonByEmail(email);
+      if (neonUser) {
+        try {
+          const insertRes = await run(
+            `INSERT INTO users (name, student_id, email, password_hash, role, department_id, year, phone, notif_email, notif_status)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+            [
+              neonUser.name,
+              neonUser.student_id || null,
+              neonUser.email,
+              neonUser.password_hash || '',
+              neonUser.role || 'student',
+              neonUser.department_id || null,
+              neonUser.year || null,
+              neonUser.phone || null,
+              neonUser.notif_email !== undefined ? neonUser.notif_email : 1,
+              neonUser.notif_status !== undefined ? neonUser.notif_status : 1
+            ]
+          );
+          user = await get(`SELECT * FROM users WHERE id = ?`, [insertRes.lastID]);
+        } catch {
+          user = null;
+        }
+      }
+    }
+
+    if (!user) {
+      return res.json({ message: genericMessage });
+    }
+
+    await run(
+      `UPDATE password_reset_tokens SET used_at = CURRENT_TIMESTAMP WHERE user_id = ? AND used_at IS NULL`,
+      [user.id]
+    );
+
+    const token = crypto.randomBytes(32).toString('hex');
+    const tokenHash = hashResetToken(token);
+    const expiresAt = new Date(Date.now() + 60 * 60 * 1000).toISOString();
+
+    await run(
+      `INSERT INTO password_reset_tokens (user_id, token_hash, expires_at) VALUES (?, ?, ?)`,
+      [user.id, tokenHash, expiresAt]
+    );
+
+    const resetUrl = `${resolveFrontendUrl(req)}/reset-password/${token}`;
+
+    const smtpHost = (process.env.SMTP_HOST || '').trim();
+    const smtpUser = (process.env.SMTP_USER || '').trim();
+    const smtpPass = (process.env.SMTP_PASSWORD || '').trim();
+    const hasRealSmtp =
+      Boolean(smtpHost && smtpUser && smtpPass) &&
+      !smtpUser.includes('your-email@') &&
+      !smtpPass.includes('your-app-password');
+
+    const isLocalDev = process.env.NODE_ENV !== 'production' && process.env.RENDER !== 'true';
+
+    if (!hasRealSmtp) {
+      if (isLocalDev) {
+        console.log(`ℹ️ [Local Dev] SMTP is not configured. Reset link for ${user.email}: ${resetUrl}`);
+        return res.json({
+          message: 'SMTP is not configured locally. Use the development reset link below (or configure Gmail SMTP in server/.env to send real emails).',
+          devResetUrl: resetUrl
+        });
+      }
+      console.error('Password reset email failed: SMTP environment variables are not configured.');
+      return res.status(503).json({
+        error: 'Password reset email service is not configured yet. Please contact the administrator.'
+      });
+    }
+
+    const transporter = nodemailer.createTransport({
+      host: smtpHost,
+      port: Number(process.env.SMTP_PORT || 587),
+      secure: String(process.env.SMTP_SECURE || 'false') === 'true',
+      auth: {
+        user: smtpUser,
+        pass: smtpPass
+      }
+    });
+
+    await transporter.sendMail({
+      from: process.env.SMTP_FROM || smtpUser,
+      to: user.email,
+      subject: 'Reset your College Complaint Box password',
+      text: `Hello ${user.name},\n\nWe received a request to reset your password for the College Complaint Management System.\n\nOpen this link to set a new password (valid for 1 hour):\n${resetUrl}\n\nIf you did not request this, you can safely ignore this email.`,
+      html: `
+        <div style="font-family: Arial, sans-serif; max-width: 560px; margin: 0 auto; padding: 24px; border: 1px solid #e2e8f0; border-radius: 12px; background: #ffffff;">
+          <h2 style="color: #1e3a8a; margin-top: 0;">College Complaint Box</h2>
+          <p style="color: #334155;">Hello <strong>${user.name}</strong>,</p>
+          <p style="color: #334155; line-height: 1.6;">We received a request to reset your account password. Click the button below to choose a new password:</p>
+          <p style="margin: 24px 0;">
+            <a href="${resetUrl}" style="display: inline-block; background: #2563eb; color: #ffffff; text-decoration: none; padding: 12px 24px; border-radius: 8px; font-weight: bold;">Reset Password</a>
+          </p>
+          <p style="color: #64748b; font-size: 13px;">This link expires in 1 hour. If you didn't request a password reset, you can safely ignore this email.</p>
+        </div>
+      `
+    });
+
+    res.json({ message: genericMessage });
+  } catch (err) {
+    console.error('Forgot password error:', err);
+    res.status(500).json({ error: 'Failed to process password reset request.' });
+  }
+});
+
+// Validate Reset Password Token
+router.get('/reset-password/:token', async (req, res) => {
+  try {
+    const tokenHash = hashResetToken(req.params.token);
+    const reset = await get(
+      `SELECT id, expires_at, used_at FROM password_reset_tokens WHERE token_hash = ?`,
+      [tokenHash]
+    );
+
+    if (!reset || reset.used_at || new Date(reset.expires_at).getTime() <= Date.now()) {
+      return res.status(400).json({ error: 'This password reset link is invalid or has expired.' });
+    }
+
+    res.json({ valid: true });
+  } catch (err) {
+    console.error('Validate reset token error:', err);
+    res.status(500).json({ error: 'Failed to validate password reset link.' });
+  }
+});
+
+// Reset Password with Token
+router.post('/reset-password/:token', async (req, res) => {
+  try {
+    const password = String(req.body.password || '').trim();
+    if (password.length < 6) {
+      return res.status(400).json({ error: 'Password must be at least 6 characters long.' });
+    }
+
+    const tokenHash = hashResetToken(req.params.token);
+    const reset = await get(
+      `SELECT * FROM password_reset_tokens WHERE token_hash = ?`,
+      [tokenHash]
+    );
+
+    if (!reset || reset.used_at || new Date(reset.expires_at).getTime() <= Date.now()) {
+      return res.status(400).json({ error: 'This password reset link is invalid or has expired.' });
+    }
+
+    const user = await get(`SELECT * FROM users WHERE id = ?`, [reset.user_id]);
+    if (!user) {
+      return res.status(404).json({ error: 'Account not found.' });
+    }
+
+    const passwordHash = await bcrypt.hash(password, 10);
+    await run(
+      `UPDATE users SET password_hash = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?`,
+      [passwordHash, reset.user_id]
+    );
+    await run(
+      `UPDATE password_reset_tokens SET used_at = CURRENT_TIMESTAMP WHERE user_id = ? OR id = ?`,
+      [reset.user_id, reset.id]
+    );
+    await run(
+      `INSERT INTO user_profile_history (user_id, old_name, new_name, old_email, new_email, old_phone, new_phone, change_summary)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+      [user.id, user.name, user.name, user.email, user.email, user.phone || null, user.phone || null, 'Password reset via email link']
+    );
+
+    if (!isPostgres() && typeof syncUserToNeon === 'function') {
+      syncUserToNeon({ ...user, password_hash: passwordHash }, user.email).catch((err) => {
+        console.error('Non-blocking Neon password reset sync failed:', err.message);
+      });
+    }
+
+    res.json({ message: 'Password reset successfully. You can now sign in with your new password.' });
+  } catch (err) {
+    console.error('Reset password error:', err);
+    res.status(500).json({ error: 'Failed to reset password.' });
+  }
 });
 
 module.exports = router;
