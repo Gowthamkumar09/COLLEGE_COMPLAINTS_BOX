@@ -259,23 +259,23 @@ export default function ComplaintDetail() {
         <div style={{ display: 'flex', flexDirection: 'column', gap: '1.5rem' }}>
           {/* Main Info Card */}
           <div className="card">
-            <h3 style={{ fontSize: '1.1rem', fontWeight: 700, marginBottom: '1rem', borderBottom: '1px solid var(--slate-200)', paddingBottom: '0.5rem' }}>
+            <h3 style={{ fontSize: '1.1rem', fontWeight: 700, marginBottom: '1rem', borderBottom: '1px solid var(--info-box-border)', paddingBottom: '0.5rem' }}>
               Issue Description
             </h3>
 
-            <p style={{ whiteSpace: 'pre-line', fontSize: '0.95rem', color: 'var(--slate-700)', lineHeight: 1.6, marginBottom: '1.5rem' }}>
+            <p style={{ whiteSpace: 'pre-line', fontSize: '0.95rem', color: 'var(--text-main)', lineHeight: 1.6, marginBottom: '1.5rem' }}>
               {complaint.description}
             </p>
 
-            <div className="info-two-col" style={{ background: '#f8fafc', padding: '1rem', borderRadius: 'var(--radius-sm)' }}>
+            <div className="info-two-col" style={{ background: 'var(--info-box-bg)', border: '1px solid var(--info-box-border)', padding: '1rem', borderRadius: 'var(--radius-sm)' }}>
               <div>
-                <span style={{ fontSize: '0.78rem', color: 'var(--slate-500)', fontWeight: 600 }}>Category</span>
-                <div style={{ fontWeight: 700, fontSize: '0.9rem' }}>{complaint.category}</div>
+                <span style={{ fontSize: '0.78rem', color: 'var(--text-muted)', fontWeight: 600 }}>Category</span>
+                <div style={{ fontWeight: 700, fontSize: '0.95rem', color: 'var(--text-main)', marginTop: '0.15rem' }}>{complaint.category}</div>
               </div>
               <div>
-                <span style={{ fontSize: '0.78rem', color: 'var(--slate-500)', fontWeight: 600 }}>Location</span>
-                <div style={{ fontWeight: 700, fontSize: '0.9rem', display: 'flex', alignItems: 'center', gap: '0.3rem' }}>
-                  <MapPin size={14} color="var(--primary-600)" /> {complaint.location}
+                <span style={{ fontSize: '0.78rem', color: 'var(--text-muted)', fontWeight: 600 }}>Location</span>
+                <div style={{ fontWeight: 700, fontSize: '0.95rem', color: 'var(--text-main)', display: 'flex', alignItems: 'center', gap: '0.35rem', marginTop: '0.15rem' }}>
+                  <MapPin size={15} color="var(--primary-500)" /> {complaint.location}
                 </div>
               </div>
             </div>
@@ -293,13 +293,13 @@ export default function ComplaintDetail() {
                       alignItems: 'center',
                       justifyContent: 'space-between',
                       padding: '0.65rem 0.85rem',
-                      background: 'white',
-                      border: '1px solid var(--slate-200)',
+                      background: 'var(--info-box-bg)',
+                      border: '1px solid var(--info-box-border)',
                       borderRadius: 'var(--radius-sm)'
                     }}>
                       <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
-                        <FileText size={18} color="var(--primary-600)" />
-                        <span style={{ fontSize: '0.88rem', fontWeight: 600 }}>{att.file_name}</span>
+                        <FileText size={18} color="var(--primary-500)" />
+                        <span style={{ fontSize: '0.88rem', fontWeight: 600, color: 'var(--text-main)' }}>{att.file_name}</span>
                       </div>
                       <a href={att.file_url} target="_blank" rel="noreferrer" className="btn btn-secondary btn-sm">
                         <Download size={14} /> View Attachment
@@ -321,10 +321,10 @@ export default function ComplaintDetail() {
 
               {resolution && (
                 <div style={{ background: 'white', padding: '1rem', borderRadius: 'var(--radius-sm)', border: '1px solid #a7f3d0', marginBottom: '1rem' }}>
-                  <div style={{ fontSize: '0.85rem', color: 'var(--slate-500)', fontWeight: 600 }}>
+                  <div style={{ fontSize: '0.85rem', color: '#475569', fontWeight: 600 }}>
                     Resolved By: <strong>{resolution.resolved_by}</strong> on {new Date(resolution.resolved_at).toLocaleDateString()}
                   </div>
-                  <p style={{ marginTop: '0.4rem', fontSize: '0.92rem', color: 'var(--slate-800)', fontWeight: 600 }}>
+                  <p style={{ marginTop: '0.4rem', fontSize: '0.92rem', color: '#0f172a', fontWeight: 600 }}>
                     {resolution.description}
                   </p>
                 </div>
@@ -465,26 +465,26 @@ export default function ComplaintDetail() {
         {/* Right Column: Meta Info Sidebar */}
         <div style={{ display: 'flex', flexDirection: 'column', gap: '1.25rem' }}>
           <div className="card">
-            <h4 style={{ fontSize: '0.95rem', fontWeight: 700, marginBottom: '1rem', color: 'var(--slate-700)' }}>
+            <h4 style={{ fontSize: '0.95rem', fontWeight: 700, marginBottom: '1rem', color: 'var(--heading-color)' }}>
               Assigned Department & Staff
             </h4>
 
             <div style={{ marginBottom: '1rem' }}>
-              <span style={{ fontSize: '0.78rem', color: 'var(--slate-500)', fontWeight: 600 }}>Department</span>
-              <div style={{ fontWeight: 700, fontSize: '0.95rem', display: 'flex', alignItems: 'center', gap: '0.4rem', marginTop: '0.2rem' }}>
-                <Building size={16} color="var(--primary-600)" />
+              <span style={{ fontSize: '0.78rem', color: 'var(--text-muted)', fontWeight: 600 }}>Department</span>
+              <div style={{ fontWeight: 700, fontSize: '0.95rem', color: 'var(--text-main)', display: 'flex', alignItems: 'center', gap: '0.4rem', marginTop: '0.2rem' }}>
+                <Building size={16} color="var(--primary-500)" />
                 {complaint.department_name || 'Pending Assignment'}
               </div>
             </div>
 
             <div>
-              <span style={{ fontSize: '0.78rem', color: 'var(--slate-500)', fontWeight: 600 }}>Staff Assigned</span>
-              <div style={{ fontWeight: 700, fontSize: '0.95rem', display: 'flex', alignItems: 'center', gap: '0.4rem', marginTop: '0.2rem' }}>
-                <UserCheck size={16} color="var(--primary-600)" />
+              <span style={{ fontSize: '0.78rem', color: 'var(--text-muted)', fontWeight: 600 }}>Staff Assigned</span>
+              <div style={{ fontWeight: 700, fontSize: '0.95rem', color: 'var(--text-main)', display: 'flex', alignItems: 'center', gap: '0.4rem', marginTop: '0.2rem' }}>
+                <UserCheck size={16} color="var(--primary-500)" />
                 {complaint.assigned_staff_name || 'Not yet assigned'}
               </div>
               {complaint.assigned_staff_role && (
-                <span style={{ fontSize: '0.78rem', color: 'var(--slate-500)' }}>
+                <span style={{ fontSize: '0.78rem', color: 'var(--text-muted)' }}>
                   ({complaint.assigned_staff_role})
                 </span>
               )}
@@ -492,21 +492,21 @@ export default function ComplaintDetail() {
           </div>
 
           <div className="card">
-            <h4 style={{ fontSize: '0.95rem', fontWeight: 700, marginBottom: '1rem', color: 'var(--slate-700)' }}>
+            <h4 style={{ fontSize: '0.95rem', fontWeight: 700, marginBottom: '1rem', color: 'var(--heading-color)' }}>
               Submission Meta
             </h4>
 
             <div style={{ marginBottom: '0.85rem' }}>
-              <span style={{ fontSize: '0.78rem', color: 'var(--slate-500)', fontWeight: 600 }}>Created Date</span>
-              <div style={{ fontSize: '0.9rem', fontWeight: 600, display: 'flex', alignItems: 'center', gap: '0.4rem', marginTop: '0.1rem' }}>
-                <Calendar size={14} color="var(--slate-400)" />
+              <span style={{ fontSize: '0.78rem', color: 'var(--text-muted)', fontWeight: 600 }}>Created Date</span>
+              <div style={{ fontSize: '0.9rem', fontWeight: 600, color: 'var(--text-main)', display: 'flex', alignItems: 'center', gap: '0.4rem', marginTop: '0.1rem' }}>
+                <Calendar size={14} color="var(--text-muted)" />
                 {new Date(complaint.created_at).toLocaleString()}
               </div>
             </div>
 
             {complaint.resolved_at && (
               <div style={{ marginBottom: '0.85rem' }}>
-                <span style={{ fontSize: '0.78rem', color: 'var(--slate-500)', fontWeight: 600 }}>Resolved Date</span>
+                <span style={{ fontSize: '0.78rem', color: 'var(--text-muted)', fontWeight: 600 }}>Resolved Date</span>
                 <div style={{ fontSize: '0.9rem', fontWeight: 600, color: '#059669', display: 'flex', alignItems: 'center', gap: '0.4rem', marginTop: '0.1rem' }}>
                   <CheckCircle size={14} />
                   {new Date(complaint.resolved_at).toLocaleString()}

@@ -320,7 +320,7 @@ export default function AdminStaff() {
                         <div>
                           <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', marginBottom: '0.5rem' }}>
                             <div>
-                              <div style={{ fontWeight: 800, fontSize: '1rem', color: 'var(--slate-900)' }}>
+                              <div style={{ fontWeight: 800, fontSize: '1rem', color: 'var(--text-main)' }}>
                                 {s.name}
                               </div>
                               <span style={{ fontSize: '0.8rem', fontWeight: 700, color: 'var(--primary-700)', display: 'inline-block', marginTop: '2px' }}>
@@ -398,7 +398,7 @@ export default function AdminStaff() {
                   {filteredStaff.map((s) => (
                     <tr key={s.id}>
                       <td>
-                        <div style={{ fontWeight: 700, color: 'var(--slate-900)' }}>{s.name}</div>
+                        <div style={{ fontWeight: 700, color: 'var(--text-main)' }}>{s.name}</div>
                         <div style={{ fontSize: '0.8rem', color: 'var(--slate-500)', fontWeight: 600 }}>{s.role}</div>
                       </td>
                       <td>
@@ -407,7 +407,7 @@ export default function AdminStaff() {
                         </span>
                       </td>
                       <td>
-                        <div style={{ fontSize: '0.85rem', color: 'var(--slate-700)', display: 'flex', alignItems: 'center', gap: '0.3rem' }}>
+                        <div style={{ fontSize: '0.85rem', color: 'var(--text-main)', display: 'flex', alignItems: 'center', gap: '0.3rem' }}>
                           <Mail size={14} color="var(--slate-400)" /> {s.email}
                         </div>
                         {s.phone && (

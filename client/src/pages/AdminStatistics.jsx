@@ -89,9 +89,9 @@ export default function AdminStatistics() {
               {stats.categoryBreakdown.map((cat, i) => {
                 const pct = stats.total > 0 ? ((cat.count / stats.total) * 100).toFixed(1) : 0;
                 return (
-                  <div key={i} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '0.5rem 0.75rem', background: '#f8fafc', borderRadius: 'var(--radius-sm)' }}>
-                    <span style={{ fontSize: '0.9rem', fontWeight: 700 }}>{cat.category}</span>
-                    <span style={{ fontSize: '0.85rem', fontWeight: 700, color: 'var(--primary-700)' }}>
+                  <div key={i} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '0.5rem 0.75rem', background: 'var(--info-box-bg)', border: '1px solid var(--info-box-border)', borderRadius: 'var(--radius-sm)' }}>
+                    <span style={{ fontSize: '0.9rem', fontWeight: 700, color: 'var(--text-main)' }}>{cat.category}</span>
+                    <span style={{ fontSize: '0.85rem', fontWeight: 700, color: 'var(--primary-500)' }}>
                       {cat.count} issues ({pct}%)
                     </span>
                   </div>

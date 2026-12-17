@@ -239,27 +239,27 @@ export default function AdminComplaintDetail() {
               {complaint.description}
             </div>
 
-            <div className="info-three-col" style={{ background: '#f8fafc', padding: '1rem', borderRadius: 'var(--radius-sm)' }}>
+            <div className="info-three-col" style={{ background: 'var(--info-box-bg)', border: '1px solid var(--info-box-border)', padding: '1rem', borderRadius: 'var(--radius-sm)' }}>
               <div>
-                <span style={{ fontSize: '0.78rem', color: 'var(--slate-500)', fontWeight: 600 }}>Submitted By Student</span>
-                <div style={{ fontWeight: 700, fontSize: '0.9rem' }}>{complaint.student_name}</div>
-                <div style={{ fontSize: '0.78rem', color: 'var(--slate-500)' }}>
+                <span style={{ fontSize: '0.78rem', color: 'var(--text-muted)', fontWeight: 600 }}>Submitted By Student</span>
+                <div style={{ fontWeight: 700, fontSize: '0.9rem', color: 'var(--text-main)' }}>{complaint.student_name}</div>
+                <div style={{ fontSize: '0.78rem', color: 'var(--text-muted)' }}>
                   ID: {complaint.student_code || 'N/A'} | {complaint.student_email}
                 </div>
                 {complaint.student_phone && (
-                  <div style={{ fontSize: '0.78rem', color: 'var(--primary-700)', fontWeight: 600, marginTop: '2px' }}>
+                  <div style={{ fontSize: '0.78rem', color: 'var(--primary-500)', fontWeight: 600, marginTop: '2px' }}>
                     📞 {complaint.student_phone} {complaint.student_year ? `| Year ${complaint.student_year}` : ''}
                   </div>
                 )}
               </div>
               <div>
-                <span style={{ fontSize: '0.78rem', color: 'var(--slate-500)', fontWeight: 600 }}>Category</span>
-                <div style={{ fontWeight: 700, fontSize: '0.9rem' }}>{complaint.category}</div>
+                <span style={{ fontSize: '0.78rem', color: 'var(--text-muted)', fontWeight: 600 }}>Category</span>
+                <div style={{ fontWeight: 700, fontSize: '0.95rem', color: 'var(--text-main)', marginTop: '0.15rem' }}>{complaint.category}</div>
               </div>
               <div>
-                <span style={{ fontSize: '0.78rem', color: 'var(--slate-500)', fontWeight: 600 }}>Location</span>
-                <div style={{ fontWeight: 700, fontSize: '0.9rem', display: 'flex', alignItems: 'center', gap: '0.3rem' }}>
-                  <MapPin size={14} color="var(--primary-600)" /> {complaint.location}
+                <span style={{ fontSize: '0.78rem', color: 'var(--text-muted)', fontWeight: 600 }}>Location</span>
+                <div style={{ fontWeight: 700, fontSize: '0.95rem', color: 'var(--text-main)', display: 'flex', alignItems: 'center', gap: '0.35rem', marginTop: '0.15rem' }}>
+                  <MapPin size={15} color="var(--primary-500)" /> {complaint.location}
                 </div>
               </div>
             </div>
@@ -277,13 +277,13 @@ export default function AdminComplaintDetail() {
                       alignItems: 'center',
                       justifyContent: 'space-between',
                       padding: '0.65rem 0.85rem',
-                      background: 'white',
-                      border: '1px solid var(--slate-200)',
+                      background: 'var(--info-box-bg)',
+                      border: '1px solid var(--info-box-border)',
                       borderRadius: 'var(--radius-sm)'
                     }}>
                       <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
-                        <FileText size={18} color="var(--primary-600)" />
-                        <span style={{ fontSize: '0.88rem', fontWeight: 600 }}>{att.file_name}</span>
+                        <FileText size={18} color="var(--primary-500)" />
+                        <span style={{ fontSize: '0.88rem', fontWeight: 600, color: 'var(--text-main)' }}>{att.file_name}</span>
                       </div>
                       <a href={att.file_url} target="_blank" rel="noreferrer" className="btn btn-secondary btn-sm">
                         <Download size={14} /> Open File

@@ -112,7 +112,7 @@ export default function StudentDashboard() {
                       </span>
                     </td>
                     <td>
-                      <div style={{ fontWeight: 700, color: 'var(--slate-800)' }}>{c.title}</div>
+                      <div style={{ fontWeight: 700, color: 'var(--text-main)' }}>{c.title}</div>
                       <div style={{ fontSize: '0.8rem', color: 'var(--slate-500)' }}>📍 {c.location}</div>
                     </td>
                     <td>{c.category}</td>

@@ -27,7 +27,7 @@ export default function Timeline({ updates = [] }) {
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.4rem', flexWrap: 'wrap', gap: '0.5rem' }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
                 <StatusBadge status={item.status} />
-                <span style={{ fontSize: '0.85rem', fontWeight: 600, color: 'var(--slate-700)' }}>
+                <span style={{ fontSize: '0.85rem', fontWeight: 600, color: 'var(--text-main)' }}>
                   {item.user_name} ({item.user_role})
                 </span>
               </div>
@@ -36,7 +36,7 @@ export default function Timeline({ updates = [] }) {
               </span>
             </div>
             {item.comment && (
-              <p style={{ fontSize: '0.9rem', color: 'var(--slate-600)', margin: '0.2rem 0 0 0' }}>
+              <p style={{ fontSize: '0.9rem', color: 'var(--text-muted)', margin: '0.2rem 0 0 0' }}>
                 {item.comment}
               </p>
             )}

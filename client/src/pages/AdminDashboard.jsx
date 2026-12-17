@@ -127,7 +127,7 @@ export default function AdminDashboard() {
                     <div style={{ fontSize: '0.75rem', color: 'var(--slate-500)' }}>{c.student_code}</div>
                   </td>
                   <td>
-                    <div style={{ fontWeight: 700, color: 'var(--slate-800)' }}>{c.title}</div>
+                    <div style={{ fontWeight: 700, color: 'var(--text-main)' }}>{c.title}</div>
                     <div style={{ fontSize: '0.8rem', color: 'var(--slate-500)' }}>{c.category} • 📍 {c.location}</div>
                   </td>
                   <td>

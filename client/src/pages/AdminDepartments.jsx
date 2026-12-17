@@ -107,13 +107,13 @@ export default function AdminDepartments() {
             <tbody>
               {departments.map((d) => (
                 <tr key={d.id}>
-                  <td style={{ fontWeight: 700, color: 'var(--slate-900)' }}>
+                  <td style={{ fontWeight: 700, color: 'var(--text-main)' }}>
                     <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
                       <Building2 size={18} color="var(--primary-600)" />
                       {d.name}
                     </div>
                   </td>
-                  <td style={{ color: 'var(--slate-600)', fontSize: '0.88rem' }}>
+                  <td style={{ color: 'var(--text-muted)', fontSize: '0.88rem' }}>
                     {d.description || 'No description provided.'}
                   </td>
                   <td>
@@ -159,7 +159,7 @@ export default function AdminDepartments() {
           justifyContent: 'center',
           zIndex: 1000
         }}>
-          <div className="card" style={{ width: '480px', maxWidth: '92vw', background: 'white' }}>
+          <div className="card" style={{ width: '480px', maxWidth: '92vw', background: 'var(--nav-bg)' }}>
             <h3 style={{ fontSize: '1.25rem', fontWeight: 800, marginBottom: '1.25rem' }}>
               {editId ? 'Edit Department' : 'Create New Department'}
             </h3>

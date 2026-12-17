@@ -171,17 +171,17 @@ export default function NewComplaint() {
           <div className="form-group">
             <label className="form-label">Supporting Attachment (Photo/Document)</label>
             <div style={{
-              border: '2px dashed var(--slate-300)',
+              border: '2px dashed var(--input-border)',
               borderRadius: 'var(--radius-sm)',
               padding: '1.5rem',
               textAlign: 'center',
-              background: '#f8fafc',
+              background: 'var(--info-box-bg)',
               cursor: 'pointer'
             }}>
               {!file ? (
                 <label style={{ cursor: 'pointer', display: 'block' }}>
-                  <Upload size={32} color="var(--primary-600)" style={{ marginBottom: '0.5rem' }} />
-                  <div style={{ fontWeight: 600, fontSize: '0.92rem', color: 'var(--slate-700)' }}>
+                  <Upload size={32} color="var(--primary-500)" style={{ marginBottom: '0.5rem' }} />
+                  <div style={{ fontWeight: 600, fontSize: '0.92rem', color: 'var(--text-main)' }}>
                     Click to upload photo or document
                   </div>
                   <div style={{ fontSize: '0.78rem', color: 'var(--slate-400)', marginTop: '0.2rem' }}>
@@ -195,7 +195,7 @@ export default function NewComplaint() {
                   />
                 </label>
               ) : (
-                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', background: 'white', padding: '0.75rem 1rem', borderRadius: 'var(--radius-sm)', border: '1px solid var(--slate-200)' }}>
+                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', background: 'var(--bg-card)', padding: '0.75rem 1rem', borderRadius: 'var(--radius-sm)', border: '1px solid var(--info-box-border)' }}>
                   <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
                     <File size={20} color="var(--primary-600)" />
                     <span style={{ fontSize: '0.9rem', fontWeight: 600 }}>{file.name}</span>

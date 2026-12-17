@@ -252,7 +252,7 @@ export default function AdminLoginHistory() {
                     <tr key={reg.id || index}>
                       <td style={{ color: 'var(--slate-400)', fontWeight: 600 }}>{index + 1}</td>
                       <td>
-                        <div style={{ fontWeight: 700, color: 'var(--slate-800)', display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
+                        <div style={{ fontWeight: 700, color: 'var(--text-main)', display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
                           <User size={16} color={reg.role === 'admin' ? '#dc2626' : 'var(--primary-600)'} />
                           {reg.user_name || reg.name}
                         </div>
@@ -265,7 +265,7 @@ export default function AdminLoginHistory() {
                         )}
                       </td>
                       <td>
-                        <div style={{ fontSize: '0.88rem', color: 'var(--slate-700)', fontWeight: 600 }}>{reg.email}</div>
+                        <div style={{ fontSize: '0.88rem', color: 'var(--text-main)', fontWeight: 600 }}>{reg.email}</div>
                         {reg.phone && <div style={{ fontSize: '0.78rem', color: 'var(--slate-500)' }}>📞 {reg.phone}</div>}
                       </td>
                       <td>
@@ -277,12 +277,12 @@ export default function AdminLoginHistory() {
                           {reg.role === 'admin' ? '🛡️ ADMIN' : '🎓 STUDENT'}
                         </span>
                       </td>
-                      <td style={{ fontSize: '0.85rem', color: 'var(--slate-800)', fontWeight: 700 }}>
+                      <td style={{ fontSize: '0.85rem', color: 'var(--text-main)', fontWeight: 700 }}>
                         <Clock size={14} style={{ verticalAlign: 'middle', marginRight: '4px', color: '#10b981' }} />
                         {new Date(reg.created_at || reg.registered_at).toLocaleString()}
                       </td>
                       <td>
-                        <div style={{ fontSize: '0.8rem', fontFamily: 'monospace', color: 'var(--slate-700)' }}>
+                        <div style={{ fontSize: '0.8rem', fontFamily: 'monospace', color: 'var(--text-muted)' }}>
                           🌐 {reg.ip_address || '127.0.0.1'}
                         </div>
                         {reg.user_agent && (
@@ -331,7 +331,7 @@ export default function AdminLoginHistory() {
                     <tr key={u.id}>
                       <td style={{ color: 'var(--slate-400)', fontWeight: 600 }}>{index + 1}</td>
                       <td>
-                        <div style={{ fontWeight: 700, color: 'var(--slate-800)', display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
+                        <div style={{ fontWeight: 700, color: 'var(--text-main)', display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
                           <User size={16} color={u.role === 'admin' ? '#dc2626' : 'var(--primary-600)'} />
                           {u.name}
                         </div>
@@ -344,7 +344,7 @@ export default function AdminLoginHistory() {
                         )}
                       </td>
                       <td>
-                        <div style={{ fontSize: '0.88rem', color: 'var(--slate-700)', fontWeight: 600 }}>{u.email}</div>
+                        <div style={{ fontSize: '0.88rem', color: 'var(--text-main)', fontWeight: 600 }}>{u.email}</div>
                         {u.phone && <div style={{ fontSize: '0.78rem', color: 'var(--slate-500)' }}>📞 {u.phone}</div>}
                       </td>
                       <td>
@@ -361,7 +361,7 @@ export default function AdminLoginHistory() {
                           {u.total_logins} Login{u.total_logins !== 1 ? 's' : ''}
                         </span>
                       </td>
-                      <td style={{ fontSize: '0.82rem', color: 'var(--slate-700)', fontWeight: 600 }}>
+                      <td style={{ fontSize: '0.82rem', color: 'var(--text-main)', fontWeight: 600 }}>
                         {u.last_login ? (
                           <>
                             <Clock size={13} style={{ verticalAlign: 'middle', marginRight: '4px', color: 'var(--primary-600)' }} />
@@ -439,7 +439,7 @@ export default function AdminLoginHistory() {
                           ✏️ {p.change_summary}
                         </span>
                       </td>
-                      <td style={{ fontSize: '0.85rem', color: 'var(--slate-700)', fontWeight: 600 }}>
+                      <td style={{ fontSize: '0.85rem', color: 'var(--text-main)', fontWeight: 600 }}>
                         <Clock size={14} style={{ verticalAlign: 'middle', marginRight: '4px', color: '#8b5cf6' }} />
                         {new Date(p.created_at).toLocaleString()}
                       </td>
