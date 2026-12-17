@@ -469,9 +469,12 @@ router.post('/forgot-password', async (req, res) => {
 
     const resetUrl = `${resolveFrontendUrl(req)}/reset-password/${token}`;
 
+    const brevoApiKey = (process.env.BREVO_API_KEY || '').trim();
+    const resendApiKey = (process.env.RESEND_API_KEY || '').trim();
     const smtpHost = (process.env.SMTP_HOST || '').trim();
     const smtpUser = (process.env.SMTP_USER || '').trim();
-    const smtpPass = (process.env.SMTP_PASSWORD || '').trim();
+    const smtpPass = (process.env.SMTP_PASSWORD || '').replace(/\s+/g, '');
+    const smtpFrom = (process.env.SMTP_FROM || smtpUser || '').trim();
     const hasRealSmtp =
       Boolean(smtpHost && smtpUser && smtpPass) &&
       !smtpUser.includes('your-email@') &&
@@ -479,36 +482,23 @@ router.post('/forgot-password', async (req, res) => {
 
     const isLocalDev = process.env.NODE_ENV !== 'production' && process.env.RENDER !== 'true';
 
-    if (!hasRealSmtp) {
+    if (!brevoApiKey && !resendApiKey && !hasRealSmtp) {
       if (isLocalDev) {
-        console.log(`ℹ️ [Local Dev] SMTP is not configured. Reset link for ${user.email}: ${resetUrl}`);
+        console.log(`ℹ️ [Local Dev] Email provider not configured. Reset link for ${user.email}: ${resetUrl}`);
         return res.json({
-          message: 'SMTP is not configured locally. Use the development reset link below (or configure Gmail SMTP in server/.env to send real emails).',
+          message: 'Email provider is not configured locally. Use the development reset link below.',
           devResetUrl: resetUrl
         });
       }
-      console.error('Password reset email failed: SMTP environment variables are not configured.');
+      console.error('Password reset email failed: Configure BREVO_API_KEY, RESEND_API_KEY, or SMTP environment variables.');
       return res.status(503).json({
         error: 'Password reset email service is not configured yet. Please contact the administrator.'
       });
     }
 
-    const transporter = nodemailer.createTransport({
-      host: smtpHost,
-      port: Number(process.env.SMTP_PORT || 587),
-      secure: String(process.env.SMTP_SECURE || 'false') === 'true',
-      auth: {
-        user: smtpUser,
-        pass: smtpPass
-      }
-    });
-
-    await transporter.sendMail({
-      from: process.env.SMTP_FROM || smtpUser,
-      to: user.email,
-      subject: 'Reset your College Complaint Box password',
-      text: `Hello ${user.name},\n\nWe received a request to reset your password for the College Complaint Management System.\n\nOpen this link to set a new password (valid for 1 hour):\n${resetUrl}\n\nIf you did not request this, you can safely ignore this email.`,
-      html: `
+    const emailSubject = 'Reset your College Complaint Box password';
+    const emailText = `Hello ${user.name},\n\nWe received a request to reset your password for the College Complaint Management System.\n\nOpen this link to set a new password (valid for 1 hour):\n${resetUrl}\n\nIf you did not request this, you can safely ignore this email.`;
+    const emailHtml = `
         <div style="font-family: Arial, sans-serif; max-width: 560px; margin: 0 auto; padding: 24px; border: 1px solid #e2e8f0; border-radius: 12px; background: #ffffff;">
           <h2 style="color: #1e3a8a; margin-top: 0;">College Complaint Box</h2>
           <p style="color: #334155;">Hello <strong>${user.name}</strong>,</p>
@@ -518,8 +508,94 @@ router.post('/forgot-password', async (req, res) => {
           </p>
           <p style="color: #64748b; font-size: 13px;">This link expires in 1 hour. If you didn't request a password reset, you can safely ignore this email.</p>
         </div>
-      `
-    });
+      `;
+
+    try {
+      if (brevoApiKey) {
+        const senderEmail = (process.env.BREVO_SENDER_EMAIL || smtpUser || '').trim();
+        const senderName = (process.env.BREVO_SENDER_NAME || 'College Complaint Box').trim();
+        if (!senderEmail) {
+          throw new Error('BREVO_SENDER_EMAIL or SMTP_USER is required when using BREVO_API_KEY.');
+        }
+        const brevoRes = await fetch('https://api.brevo.com/v3/smtp/email', {
+          method: 'POST',
+          headers: {
+            'api-key': brevoApiKey,
+            'Content-Type': 'application/json'
+          },
+          body: JSON.stringify({
+            sender: { name: senderName, email: senderEmail },
+            to: [{ email: user.email, name: user.name }],
+            subject: emailSubject,
+            textContent: emailText,
+            htmlContent: emailHtml
+          })
+        });
+        if (!brevoRes.ok) {
+          const errBody = await brevoRes.text();
+          throw new Error(`Brevo API error (${brevoRes.status}): ${errBody}`);
+        }
+      } else if (resendApiKey) {
+        const resendRes = await fetch('https://api.resend.com/emails', {
+          method: 'POST',
+          headers: {
+            'Authorization': `Bearer ${resendApiKey}`,
+            'Content-Type': 'application/json'
+          },
+          body: JSON.stringify({
+            from: process.env.RESEND_FROM || smtpFrom || 'College Complaint Box <onboarding@resend.dev>',
+            to: [user.email],
+            subject: emailSubject,
+            text: emailText,
+            html: emailHtml
+          })
+        });
+        if (!resendRes.ok) {
+          const errBody = await resendRes.text();
+          throw new Error(`Resend API error (${resendRes.status}): ${errBody}`);
+        }
+      } else {
+        const transporter = nodemailer.createTransport({
+          host: smtpHost,
+          port: Number(process.env.SMTP_PORT || 587),
+          secure: String(process.env.SMTP_SECURE || 'false').trim() === 'true',
+          connectionTimeout: 10000,
+          greetingTimeout: 10000,
+          socketTimeout: 15000,
+          auth: {
+            user: smtpUser,
+            pass: smtpPass
+          }
+        });
+
+        await transporter.sendMail({
+          from: smtpFrom,
+          to: user.email,
+          subject: emailSubject,
+          text: emailText,
+          html: emailHtml
+        });
+      }
+    } catch (mailErr) {
+      console.error('Password reset email delivery error:', mailErr.code || '', mailErr.message);
+      if (isLocalDev) {
+        return res.json({
+          message: `Email delivery failed (${mailErr.message}). Use the local development reset link below to continue testing.`,
+          devResetUrl: resetUrl
+        });
+      }
+      if (mailErr.code === 'EAUTH') {
+        return res.status(500).json({
+          error: 'Email authentication failed. Verify SMTP_USER and your 16-character Gmail App Password.'
+        });
+      }
+      if (['ETIMEDOUT', 'ESOCKET', 'ECONNREFUSED', 'ENETUNREACH'].includes(mailErr.code)) {
+        return res.status(503).json({
+          error: 'Mail server connection blocked or timed out (Render free tier blocks SMTP ports; configure RESEND_API_KEY for HTTPS email delivery).'
+        });
+      }
+      return res.status(500).json({ error: 'Failed to send password reset email.' });
+    }
 
     res.json({ message: genericMessage });
   } catch (err) {
