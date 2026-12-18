@@ -296,19 +296,6 @@ async function initDB() {
     )
   `);
 
-  // Password Reset Tokens Table (stores SHA-256 hash only)
-  await run(`
-    CREATE TABLE IF NOT EXISTS password_reset_tokens (
-      id INTEGER PRIMARY KEY AUTOINCREMENT,
-      user_id INTEGER NOT NULL,
-      token_hash TEXT UNIQUE NOT NULL,
-      expires_at TEXT NOT NULL,
-      used_at DATETIME,
-      created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
-      FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
-    )
-  `);
-
   // Seed default data if empty
   // Seed default data if empty or ensure required departments exist
   await seedDatabase();
@@ -439,14 +426,6 @@ async function initPostgresDB() {
       change_summary TEXT,
       created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
     )`,
-    `CREATE TABLE IF NOT EXISTS password_reset_tokens (
-      id SERIAL PRIMARY KEY,
-      user_id INTEGER NOT NULL,
-      token_hash TEXT UNIQUE NOT NULL,
-      expires_at TEXT NOT NULL,
-      used_at TIMESTAMP,
-      created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
-    )`,
     `ALTER TABLE users ADD COLUMN IF NOT EXISTS notif_email INTEGER DEFAULT 1`,
     `ALTER TABLE users ADD COLUMN IF NOT EXISTS notif_status INTEGER DEFAULT 1`
   ];
@@ -466,8 +445,7 @@ async function initPostgresDB() {
     'feedback',
     'login_logs',
     'registration_logs',
-    'user_profile_history',
-    'password_reset_tokens'
+    'user_profile_history'
   ];
 
   for (const table of idTables) {
