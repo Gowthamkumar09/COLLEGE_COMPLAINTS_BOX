@@ -19,7 +19,7 @@ const storage = multer.diskStorage({
   },
   filename: (req, file, cb) => {
     const uniqueSuffix = Date.now() + '-' + Math.round(Math.random() * 1e9);
-    const ext = path.extname(file.originalname);
+    const ext = path.extname(file.originalname).toLowerCase();
     cb(null, 'attachment-' + uniqueSuffix + ext);
   }
 });
@@ -32,11 +32,14 @@ const ALLOWED_MIME_TYPES = new Set([
   'application/pdf'
 ]);
 
+const ALLOWED_EXTENSIONS = new Set(['.jpg', '.jpeg', '.png', '.webp', '.pdf']);
+
 const upload = multer({
   storage,
   limits: { fileSize: 10 * 1024 * 1024 }, // 10MB limit
   fileFilter: (req, file, cb) => {
-    if (ALLOWED_MIME_TYPES.has(file.mimetype)) {
+    const ext = path.extname(file.originalname).toLowerCase();
+    if (ALLOWED_MIME_TYPES.has(file.mimetype) && ALLOWED_EXTENSIONS.has(ext)) {
       cb(null, true);
     } else {
       const err = new Error('Only JPG, PNG, WEBP, and PDF files are allowed.');
@@ -45,6 +48,43 @@ const upload = multer({
     }
   }
 });
+
+// MIME types can be spoofed, so verify the file's magic bytes after upload.
+function hasValidFileSignature(file) {
+  const fd = fs.openSync(file.path, 'r');
+  try {
+    const header = Buffer.alloc(12);
+    const bytesRead = fs.readSync(fd, header, 0, 12, 0);
+    const ext = path.extname(file.originalname).toLowerCase();
+    if (bytesRead < 4) return false;
+    if (ext === '.jpg' || ext === '.jpeg') {
+      return header[0] === 0xff && header[1] === 0xd8 && header[2] === 0xff;
+    }
+    if (ext === '.png') {
+      return header.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]));
+    }
+    if (ext === '.webp') {
+      return bytesRead >= 12 &&
+        header.subarray(0, 4).toString('ascii') === 'RIFF' &&
+        header.subarray(8, 12).toString('ascii') === 'WEBP';
+    }
+    if (ext === '.pdf') {
+      return header.subarray(0, 4).toString('ascii') === '%PDF';
+    }
+    return false;
+  } finally {
+    fs.closeSync(fd);
+  }
+}
+
+function rejectInvalidUpload(req, res) {
+  if (req.file && !hasValidFileSignature(req.file)) {
+    fs.unlink(req.file.path, () => {});
+    res.status(400).json({ error: 'Uploaded file content does not match its file type.' });
+    return true;
+  }
+  return false;
+}
 
 // Helper to generate unique complaint ID: CMP-2026-XXXX
 async function generateComplaintNumber() {
@@ -77,14 +117,28 @@ router.post('/', authenticateToken, requireRole('student'), upload.single('attac
       return res.status(400).json({ error: 'Title, category, description, and location are required.' });
     }
 
-    const complaint_number = await generateComplaintNumber();
+    if (rejectInvalidUpload(req, res)) return;
+
     const assignedPriority = priority && ['Low', 'Medium', 'High', 'Critical'].includes(priority) ? priority : 'Medium';
 
-    const result = await run(
-      `INSERT INTO complaints (complaint_number, student_id, title, category, description, location, priority, status)
-       VALUES (?, ?, ?, ?, ?, ?, ?, 'Submitted')`,
-      [complaint_number, req.user.id, title, category, description, location, assignedPriority]
-    );
+    // Retry with a fresh number if a concurrent submission took ours
+    // (complaint_number is UNIQUE in both SQLite and Postgres schemas).
+    let result;
+    for (let attempt = 0; attempt < 5; attempt++) {
+      const complaint_number = await generateComplaintNumber();
+      try {
+        result = await run(
+          `INSERT INTO complaints (complaint_number, student_id, title, category, description, location, priority, status)
+           VALUES (?, ?, ?, ?, ?, ?, ?, 'Submitted')`,
+          [complaint_number, req.user.id, title, category, description, location, assignedPriority]
+        );
+        break;
+      } catch (err) {
+        const isDuplicateNumber = /unique|duplicate/i.test(err.message || '') &&
+          /complaint_number/i.test(err.message || '');
+        if (!isDuplicateNumber || attempt === 4) throw err;
+      }
+    }
 
     const complaintId = result.lastID;
 
@@ -197,6 +251,8 @@ router.put('/:id', authenticateToken, requireRole('student'), upload.single('att
     const complaintId = req.params.id;
     const { title, category, description, location, priority } = req.body;
 
+    if (rejectInvalidUpload(req, res)) return;
+
     const complaint = await get(`SELECT * FROM complaints WHERE id = ? AND student_id = ?`, [complaintId, req.user.id]);
     if (!complaint) {
       return res.status(404).json({ error: 'Complaint not found or you do not have permission to edit it.' });
@@ -297,7 +353,8 @@ router.post('/:id/feedback', authenticateToken, requireRole('student'), async (r
     const complaintId = req.params.id;
     const { rating, comment } = req.body;
 
-    if (!rating || rating < 1 || rating > 5) {
+    const numericRating = Number(rating);
+    if (!Number.isInteger(numericRating) || numericRating < 1 || numericRating > 5) {
       return res.status(400).json({ error: 'Rating must be an integer between 1 and 5.' });
     }
 
@@ -318,7 +375,7 @@ router.post('/:id/feedback', authenticateToken, requireRole('student'), async (r
 
     await run(
       `INSERT INTO feedback (complaint_id, student_id, rating, comment) VALUES (?, ?, ?, ?)`,
-      [complaintId, req.user.id, rating, comment || '']
+      [complaintId, req.user.id, numericRating, comment || '']
     );
 
     res.status(201).json({ message: 'Feedback submitted successfully.' });

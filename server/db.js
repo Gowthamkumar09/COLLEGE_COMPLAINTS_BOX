@@ -495,13 +495,18 @@ async function ensureDepartments() {
 
 async function seedDatabase() {
   const adminCount = await get(`SELECT COUNT(*) as count FROM users WHERE role = 'admin'`);
-  if (!adminCount || adminCount.count === 0) {
-    console.log('Seeding default admin account...');
-    const adminPasswordHash = await bcrypt.hash('admin123', 10);
-    await run(
-      `INSERT INTO users (name, email, password_hash, role) VALUES (?, ?, ?, ?)`,
-      ['System Administrator', 'admin@college.edu', adminPasswordHash, 'admin']
-    );
+  if (!adminCount || Number(adminCount.count) === 0) {
+    const adminPassword = process.env.ADMIN_PASSWORD;
+    if (!adminPassword) {
+      console.warn('No admin account exists and ADMIN_PASSWORD is not set; skipping admin seed. Set ADMIN_PASSWORD (and optionally ADMIN_EMAIL) in server/.env and restart.');
+    } else {
+      console.log('Seeding admin account from environment...');
+      const adminPasswordHash = await bcrypt.hash(adminPassword, 10);
+      await run(
+        `INSERT INTO users (name, email, password_hash, role) VALUES (?, ?, ?, ?)`,
+        ['System Administrator', process.env.ADMIN_EMAIL || 'admin@college.edu', adminPasswordHash, 'admin']
+      );
+    }
   }
 
   const deptCount = await get(`SELECT COUNT(*) as count FROM departments`);
