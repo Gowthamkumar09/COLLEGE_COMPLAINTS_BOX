@@ -1,3 +1,5 @@
+> 🍴 **Fork** of [RamNarenSurya/COLLEGE_COMPLAINTS_BOX](https://github.com/RamNarenSurya/COLLEGE_COMPLAINTS_BOX) — my contribution: security fixes (see commits). Original project is not mine.
+
 # College Complaint Management System
 
 A production-ready, full-stack web application designed for colleges and universities to digitally report, manage, assign, track, and resolve campus-wide complaints and facility issues.
